@@ -21,6 +21,31 @@ This system allows users to manage their financial life by recording:
 * **Multi-Account:** Manage Savings, Cash, Wallets, and Credit Cards in one view.
 * **Scalable Architecture:** Built on Laravel 11 with a focus on API performance and data integrity.
 
+## 🤖 Connect Your AI App (MCP)
+
+Use your Ledger Book by chat or voice from Claude. Copy this server URL:
+
+```text
+https://api.ledgerbook.live/mcp
+```
+
+It uses OAuth, so there is no API key or secret to enter. You need a Ledger Book account with a verified email, and the AI app only gets your own data.
+
+**Add it to Claude**
+
+1. In Claude, open [Connectors](https://claude.ai/customize/connectors), click **+ Add**, then **Add custom connector**.
+2. Paste the URL above and click **Continue**.
+3. Keep **OAuth** as the sign-in method. If Claude asks how to identify itself, choose **Automatic registration (DCR)**. Leave any client ID and secret empty.
+4. Click **Add**, then **Connect**.
+
+**What the sign-in looks like**
+
+1. A Ledger Book page, **Log in to connect**, opens on `api.ledgerbook.live`. Log in with your email and password, or with Google.
+2. The next page asks **Allow Claude to use your Ledger Book?** and lists what it can do. Click **Allow**.
+3. You go back to Claude, and the connector is ready to use.
+
+Apps that sign in on your own computer, such as Claude Code, can use the same URL. Other web apps are refused until their address is added to `redirect_domains` in `config/mcp.php`.
+
 ## 🛠 Tech Stack
 
 * **Backend:** Laravel 11 (API)
