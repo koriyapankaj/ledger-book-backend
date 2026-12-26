@@ -15,6 +15,8 @@ class AccountResource extends JsonResource
             'type' => $this->type,
             'subtype' => $this->subtype,
             'balance' => (float) $this->balance,
+            'opening_balance' => (float) $this->opening_balance,
+            'opening_date' => $this->opening_date?->toDateString(),
             'credit_limit' => $this->credit_limit ? (float) $this->credit_limit : null,
             'available_credit' => $this->credit_limit ? $this->getAvailableCredit() : null,
             'account_number' => $this->account_number,

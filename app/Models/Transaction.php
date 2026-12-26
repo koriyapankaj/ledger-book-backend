@@ -3,15 +3,15 @@
 namespace App\Models;
 
 use App\Traits\BelongsToUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\Builder;
 
 class Transaction extends Model
 {
-    use HasFactory, SoftDeletes, BelongsToUser;
+    use BelongsToUser, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'user_id',
@@ -26,6 +26,7 @@ class Transaction extends Model
         'description',
         'reference_number',
         'metadata',
+        'request_id',
     ];
 
     protected $casts = [
@@ -89,7 +90,7 @@ class Transaction extends Model
     public function scopeThisMonth(Builder $query): Builder
     {
         return $query->whereMonth('transaction_date', now()->month)
-                    ->whereYear('transaction_date', now()->year);
+            ->whereYear('transaction_date', now()->year);
     }
 
     public function scopeThisYear(Builder $query): Builder

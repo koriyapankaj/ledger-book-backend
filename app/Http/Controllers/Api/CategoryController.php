@@ -7,17 +7,20 @@ use App\Http\Requests\Category\StoreCategoryRequest;
 use App\Http\Requests\Category\UpdateCategoryRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
+use App\Services\CategoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class CategoryController extends Controller
 {
+    public function __construct(private readonly CategoryService $categories) {}
+
     /**
      * Display a listing of categories
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Category::with('children');
+        $query = Category::with(['children' => fn ($children) => $children->when($request->boolean('active_only'), fn ($query) => $query->active())]);
 
         // Filter by type
         if ($request->has('type')) {
@@ -84,21 +87,7 @@ class CategoryController extends Controller
      */
     public function destroy(Category $category): JsonResponse
     {
-        // Check if category has transactions
-        if ($category->transactions()->count() > 0) {
-            return response()->json([
-                'message' => 'Cannot delete category with existing transactions. Please deactivate instead.',
-            ], 422);
-        }
-
-        // Check if category has children
-        if ($category->hasChildren()) {
-            return response()->json([
-                'message' => 'Cannot delete category with subcategories. Please delete subcategories first.',
-            ], 422);
-        }
-
-        $category->delete();
+        $this->categories->delete($category);
 
         return response()->json([
             'message' => 'Category deleted successfully',

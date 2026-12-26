@@ -3,16 +3,16 @@
 namespace App\Models;
 
 use App\Traits\BelongsToUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\Builder;
 
 class Account extends Model
 {
-    use HasFactory, SoftDeletes, BelongsToUser;
+    use BelongsToUser, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'user_id',
@@ -20,6 +20,8 @@ class Account extends Model
         'type',
         'subtype',
         'balance',
+        'opening_balance',
+        'opening_date',
         'credit_limit',
         'account_number',
         'bank_name',
@@ -32,6 +34,8 @@ class Account extends Model
 
     protected $casts = [
         'balance' => 'decimal:2',
+        'opening_balance' => 'decimal:2',
+        'opening_date' => 'date',
         'credit_limit' => 'decimal:2',
         'is_active' => 'boolean',
         'include_in_total' => 'boolean',
@@ -75,18 +79,12 @@ class Account extends Model
     }
 
     // Helper Methods
-    public function updateBalance(float $amount): bool
-    {
-        $this->balance += $amount;
-        return $this->save();
-    }
-
     public function getAvailableCredit(): float
     {
         if ($this->credit_limit === null) {
             return 0;
         }
-        
+
         return $this->credit_limit - abs($this->balance);
     }
 
@@ -95,7 +93,7 @@ class Account extends Model
         if ($this->credit_limit === null) {
             return false;
         }
-        
+
         return abs($this->balance) > $this->credit_limit;
     }
 }

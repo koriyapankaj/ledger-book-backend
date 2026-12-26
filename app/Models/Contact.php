@@ -3,16 +3,16 @@
 namespace App\Models;
 
 use App\Traits\BelongsToUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\Builder;
 
 class Contact extends Model
 {
-    use HasFactory, SoftDeletes, BelongsToUser;
+    use BelongsToUser, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'user_id',
@@ -62,12 +62,6 @@ class Contact extends Model
     }
 
     // Helper Methods
-    public function updateBalance(float $amount): bool
-    {
-        $this->balance += $amount;
-        return $this->save();
-    }
-
     public function hasPositiveBalance(): bool
     {
         return $this->balance > 0;
@@ -90,6 +84,7 @@ class Contact extends Model
         } elseif ($this->balance < 0) {
             return 'you_owe';
         }
+
         return 'settled';
     }
 }

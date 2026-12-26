@@ -3,16 +3,16 @@
 namespace App\Models;
 
 use App\Traits\BelongsToUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\Builder;
 
 class Category extends Model
 {
-    use HasFactory, SoftDeletes, BelongsToUser;
+    use BelongsToUser, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'user_id',
@@ -87,6 +87,14 @@ class Category extends Model
     public function isParent(): bool
     {
         return $this->parent_id === null;
+    }
+
+    /**
+     * Full name including the parent, e.g. "Food > Groceries".
+     */
+    public function path(): string
+    {
+        return $this->parent ? "{$this->parent->name} > {$this->name}" : $this->name;
     }
 
     public function hasChildren(): bool

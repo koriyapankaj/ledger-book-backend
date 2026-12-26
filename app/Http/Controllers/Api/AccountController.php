@@ -7,11 +7,14 @@ use App\Http\Requests\Account\StoreAccountRequest;
 use App\Http\Requests\Account\UpdateAccountRequest;
 use App\Http\Resources\AccountResource;
 use App\Models\Account;
+use App\Services\AccountService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AccountController extends Controller
 {
+    public function __construct(private readonly AccountService $accounts) {}
+
     /**
      * Display a listing of accounts
      */
@@ -46,7 +49,7 @@ class AccountController extends Controller
      */
     public function store(StoreAccountRequest $request): JsonResponse
     {
-        $account = Account::create($request->validated());
+        $account = $this->accounts->create($request->validated());
 
         return response()->json([
             'message' => 'Account created successfully',
@@ -69,7 +72,7 @@ class AccountController extends Controller
      */
     public function update(UpdateAccountRequest $request, Account $account): JsonResponse
     {
-        $account->update($request->validated());
+        $account = $this->accounts->update($account, $request->validated());
 
         return response()->json([
             'message' => 'Account updated successfully',
@@ -82,14 +85,7 @@ class AccountController extends Controller
      */
     public function destroy(Account $account): JsonResponse
     {
-        // Check if account has transactions
-        if ($account->transactions()->count() > 0) {
-            return response()->json([
-                'message' => 'Cannot delete account with existing transactions. Please deactivate instead.',
-            ], 422);
-        }
-
-        $account->delete();
+        $this->accounts->delete($account);
 
         return response()->json([
             'message' => 'Account deleted successfully',
