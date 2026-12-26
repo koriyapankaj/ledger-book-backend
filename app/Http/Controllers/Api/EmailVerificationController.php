@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\EmailVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class EmailVerificationController extends Controller
 {
@@ -39,12 +40,17 @@ class EmailVerificationController extends Controller
             ], 403);
         }
 
-        if (! $user->email_verified_at) {
-            // Throws a 422 ValidationException (on the "code" field) when invalid.
-            $this->verification->verifyCode($user->email, $validated['code']);
-
-            $user->forceFill(['email_verified_at' => now()])->save();
+        // Never issue a token without checking a code: verified users must sign in normally.
+        if ($user->email_verified_at) {
+            throw ValidationException::withMessages([
+                'code' => ['This email is already verified. Please sign in.'],
+            ]);
         }
+
+        // Throws a 422 ValidationException (on the "code" field) when invalid.
+        $this->verification->verifyCode($user->email, $validated['code']);
+
+        $user->forceFill(['email_verified_at' => now()])->save();
 
         $user->update(['last_login_at' => now()]);
 
