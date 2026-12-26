@@ -6,9 +6,11 @@ use App\Exceptions\LedgerException;
 use App\Models\Account;
 use App\Models\Contact;
 use App\Models\Transaction;
+use App\Support\DateRange;
 use App\Support\LedgerTransaction;
 use App\Support\Money;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -113,71 +115,35 @@ class TransactionService
     }
 
     /**
-     * Get transaction statistics for a user
+     * Totals for the app's transactions page.
      */
-    public function getStatistics(string $period = 'month'): array
+    public function getStatistics(DateRange $range, string $period): array
     {
-        $query = Transaction::query();
-
-        // Apply date filter based on period
-        switch ($period) {
-            case 'today':
-                $query->whereDate('transaction_date', today());
-                break;
-            case 'week':
-                $query->whereBetween('transaction_date', [now()->startOfWeek(), now()->endOfWeek()]);
-                break;
-            case 'month':
-                $query->thisMonth();
-                break;
-            case 'year':
-                $query->thisYear();
-                break;
-        }
-
-        $totalIncome = (clone $query)->where('type', 'income')->sum('amount');
-        $totalExpense = (clone $query)->where('type', 'expense')->sum('amount');
-        $totalTransfers = (clone $query)->where('type', 'transfer')->sum('amount');
+        $totals = Transaction::within($range)->toBase()
+            ->selectRaw('type, sum(amount) as total')->groupBy('type')->pluck('total', 'type')
+            ->map(Money::toPaise(...));
 
         return [
-            'total_income' => $totalIncome,
-            'total_expense' => $totalExpense,
-            'net_savings' => $totalIncome - $totalExpense,
-            'total_transfers' => $totalTransfers,
+            'total_income' => $totals->get('income', 0) / 100.0,
+            'total_expense' => $totals->get('expense', 0) / 100.0,
+            'net_savings' => ($totals->get('income', 0) - $totals->get('expense', 0)) / 100.0,
+            'total_transfers' => $totals->get('transfer', 0) / 100.0,
             'period' => $period,
         ];
     }
 
-    /**
-     * Get spending by category
-     */
-    public function getSpendingByCategory(string $period = 'month'): array
+    public function getSpendingByCategory(DateRange $range): array
     {
-        $query = Transaction::with('category')
-            ->where('type', 'expense');
-
-        // Apply date filter
-        switch ($period) {
-            case 'month':
-                $query->thisMonth();
-                break;
-            case 'year':
-                $query->thisYear();
-                break;
-        }
-
-        return $query->get()
+        return Transaction::with('category')->expense()->within($range)->get()
             ->groupBy('category_id')
-            ->map(function ($transactions) {
-                return [
-                    'category' => $transactions->first()->category?->name ?? 'Uncategorized',
-                    'total' => $transactions->sum('amount'),
-                    'count' => $transactions->count(),
-                ];
-            })
+            ->map(fn ($entries) => [
+                'category' => $entries->first()->category?->name ?? 'Uncategorized',
+                'total' => $this->total($entries),
+                'count' => $entries->count(),
+            ])
             ->sortByDesc('total')
             ->values()
-            ->toArray();
+            ->all();
     }
 
     /**
@@ -185,33 +151,43 @@ class TransactionService
      */
     public function monthlySummary(string $month): array
     {
-        $start = Carbon::createFromFormat('!Y-m', $month);
-        $entries = Transaction::with(['category' => fn ($query) => $query->withTrashed()->with('parent')])
-            ->whereBetween('transaction_date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
-            ->whereIn('type', ['income', 'expense', 'transfer'])
-            ->get();
+        $start = CarbonImmutable::createFromFormat('!Y-m', $month);
 
-        $total = fn (string $type): int => $entries->where('type', $type)->sum(fn (Transaction $entry) => Money::toPaise($entry->amount));
-        $income = $total('income');
-        $expense = $total('expense');
+        return ['month' => $month] + $this->summary(new DateRange($start->toDateString(), $start->endOfMonth()->toDateString()));
+    }
+
+    public function summary(DateRange $range): array
+    {
+        $entries = Transaction::with(['category' => fn ($query) => $query->withTrashed()->with('parent')])
+            ->within($range)
+            ->whereIn('type', ['income', 'expense', 'transfer'])
+            ->get()
+            ->groupBy('type');
+        $of = fn (string $type): Collection => $entries->get($type, collect());
+        $income = $this->total($of('income'));
+        $expense = $this->total($of('expense'));
 
         return [
-            'month' => $month,
-            'income' => $income / 100.0,
-            'expense' => $expense / 100.0,
-            'net' => ($income - $expense) / 100.0,
-            'transfers' => $total('transfer') / 100.0,
-            'spending_by_category' => $entries->where('type', 'expense')
+            'income' => $income,
+            'expense' => $expense,
+            'net' => round($income - $expense, 2),
+            'transfers' => $this->total($of('transfer')),
+            'spending_by_category' => $of('expense')
                 ->groupBy('category_id')
-                ->map(fn ($group) => [
+                ->map(fn (Collection $group) => [
                     'category' => $group->first()->category?->path() ?? 'Uncategorized',
-                    'total' => $group->sum(fn (Transaction $entry) => Money::toPaise($entry->amount)) / 100.0,
+                    'total' => $this->total($group),
                     'entries' => $group->count(),
                 ])
                 ->sortByDesc('total')
                 ->values()
                 ->all(),
         ];
+    }
+
+    private function total(Collection $entries): float
+    {
+        return $entries->sum(fn (Transaction $entry) => Money::toPaise($entry->amount)) / 100.0;
     }
 
     /**

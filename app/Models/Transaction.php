@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\DateRange;
 use App\Traits\BelongsToUser;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -82,20 +84,12 @@ class Transaction extends Model
         return $query->where('type', 'transfer');
     }
 
-    public function scopeDateRange(Builder $query, string $start, string $end): Builder
+    public function scopeWithin(Builder $query, DateRange $range): Builder
     {
-        return $query->whereBetween('transaction_date', [$start, $end]);
-    }
-
-    public function scopeThisMonth(Builder $query): Builder
-    {
-        return $query->whereMonth('transaction_date', now()->month)
-            ->whereYear('transaction_date', now()->year);
-    }
-
-    public function scopeThisYear(Builder $query): Builder
-    {
-        return $query->whereYear('transaction_date', now()->year);
+        return $query
+            ->when($range->from, fn (Builder $query, string $from) => $query->where('transaction_date', '>=', $from))
+            // "Before the next day" also works where dates are stored with a time (SQLite).
+            ->when($range->to, fn (Builder $query, string $to) => $query->where('transaction_date', '<', CarbonImmutable::parse($to)->addDay()->toDateString()));
     }
 
     public function scopeRecent(Builder $query, int $days = 30): Builder

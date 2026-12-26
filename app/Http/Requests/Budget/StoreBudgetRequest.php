@@ -18,7 +18,7 @@ class StoreBudgetRequest extends FormRequest
         return [
             'category_id' => [
                 'required',
-                Owned::exists('categories'),
+                Owned::exists('categories')->where('type', 'expense'),
             ],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'period' => ['required', Rule::in(['daily', 'weekly', 'monthly', 'yearly'])],
@@ -32,7 +32,7 @@ class StoreBudgetRequest extends FormRequest
     {
         return [
             'category_id.required' => 'Please select a category',
-            'category_id.exists' => 'Selected category does not exist',
+            'category_id.exists' => 'Please select one of your expense categories',
             'amount.required' => 'Budget amount is required',
             'amount.min' => 'Amount must be greater than 0',
             'period.required' => 'Period is required',

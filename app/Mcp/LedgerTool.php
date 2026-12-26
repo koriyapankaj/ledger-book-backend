@@ -9,6 +9,7 @@ use App\Models\McpAuditLog;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\LedgerTransaction;
+use App\Support\UserDate;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\RateLimiter;
@@ -178,7 +179,7 @@ abstract class LedgerTool extends Tool
 
     protected function today(User $user): string
     {
-        return now($user->timezone ?: 'Asia/Kolkata')->toDateString();
+        return UserDate::today()->toDateString();
     }
 
     /**

@@ -23,10 +23,10 @@ class ContactController extends Controller
         if ($request->has('status')) {
             switch ($request->status) {
                 case 'owes_you':
-                    $query->hasPositiveBalance();
+                    $query->owesYou();
                     break;
                 case 'you_owe':
-                    $query->hasNegativeBalance();
+                    $query->youOwe();
                     break;
                 case 'settled':
                     $query->settled();
@@ -41,7 +41,7 @@ class ContactController extends Controller
 
         // Search by name
         if ($request->has('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%');
+            $query->where('name', 'like', '%'.$request->search.'%');
         }
 
         $contacts = $query->orderBy('name')->get();
@@ -93,9 +93,9 @@ class ContactController extends Controller
     public function destroy(Contact $contact): JsonResponse
     {
         // Check if contact has unsettled balance
-        if (!$contact->isSettled()) {
+        if (! $contact->isSettled()) {
             return response()->json([
-                'message' => 'Cannot delete contact with unsettled balance. Current balance: ' . $contact->balance,
+                'message' => 'Cannot delete contact with unsettled balance. Current balance: '.$contact->balance,
             ], 422);
         }
 

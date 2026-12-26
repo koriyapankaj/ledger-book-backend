@@ -8,6 +8,7 @@ use App\Http\Requests\Transaction\UpdateTransactionRequest;
 use App\Http\Resources\TransactionResource;
 use App\Models\Transaction;
 use App\Services\TransactionService;
+use App\Support\DateRange;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -49,34 +50,13 @@ class TransactionController extends Controller
             $query->where('contact_id', $request->contact_id);
         }
 
-        // Filter by date range
-        if ($request->has('start_date') && $request->has('end_date')) {
-            $query->dateRange($request->start_date, $request->end_date);
-        }
-
-        // Filter by period
-        if ($request->has('period')) {
-            switch ($request->period) {
-                case 'today':
-                    $query->whereDate('transaction_date', today());
-                    break;
-                case 'week':
-                    $query->whereBetween('transaction_date', [now()->startOfWeek(), now()->endOfWeek()]);
-                    break;
-                case 'month':
-                    $query->thisMonth();
-                    break;
-                case 'year':
-                    $query->thisYear();
-                    break;
-            }
-        }
+        $query->within(DateRange::fromRequest($request));
 
         // Search
         if ($request->has('search')) {
             $query->where(function ($q) use ($request) {
-                $q->where('title', 'like', '%' . $request->search . '%')
-                  ->orWhere('description', 'like', '%' . $request->search . '%');
+                $q->where('title', 'like', '%'.$request->search.'%')
+                    ->orWhere('description', 'like', '%'.$request->search.'%');
             });
         }
 
@@ -151,7 +131,7 @@ class TransactionController extends Controller
     public function statistics(Request $request): JsonResponse
     {
         $period = $request->get('period', 'month');
-        $statistics = $this->transactionService->getStatistics($period);
+        $statistics = $this->transactionService->getStatistics(DateRange::fromRequest($request, 'month'), $period);
 
         return response()->json([
             'statistics' => $statistics,
@@ -163,8 +143,7 @@ class TransactionController extends Controller
      */
     public function spendingByCategory(Request $request): JsonResponse
     {
-        $period = $request->get('period', 'month');
-        $spending = $this->transactionService->getSpendingByCategory($period);
+        $spending = $this->transactionService->getSpendingByCategory(DateRange::fromRequest($request, 'month'));
 
         return response()->json([
             'spending_by_category' => $spending,
