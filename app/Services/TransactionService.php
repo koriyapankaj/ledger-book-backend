@@ -66,7 +66,7 @@ class TransactionService
             });
         } catch (UniqueConstraintViolationException $e) {
             // The same request arrived twice at the same moment.
-            return ($requestId !== null ? $this->findByRequestId($requestId, $data) : null) ?? throw $e;
+            return ($requestId !== null ? $this->findByRequestId($requestId, $data, justSaved: true) : null) ?? throw $e;
         }
     }
 
@@ -305,9 +305,12 @@ class TransactionService
         }
     }
 
-    private function findByRequestId(string $requestId, array $data): ?Transaction
+    private function findByRequestId(string $requestId, array $data, bool $justSaved = false): ?Transaction
     {
-        $existing = Transaction::withTrashed()->with(self::RELATIONS)->firstWhere('request_id', $requestId);
+        // A locking read also sees a row that another request committed a moment ago.
+        $existing = Transaction::withTrashed()->with(self::RELATIONS)
+            ->when($justSaved, fn ($query) => $query->lockForUpdate())
+            ->firstWhere('request_id', $requestId);
 
         if ($existing === null) {
             return null;

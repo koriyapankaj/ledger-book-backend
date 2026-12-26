@@ -62,14 +62,21 @@ class AccountService
         return DB::transaction(function () use ($account) {
             $current = Account::lockForUpdate()->findOrFail($account->id);
 
-            if (Money::toPaise($current->balance) !== 0) {
-                throw new LedgerException("{$current->name} still holds ".Money::format($current->balance).'. Move the money out first, then archive it.');
-            }
-
+            $this->ensureEmpty($current);
             $current->update(['is_active' => false]);
 
             return $account->refresh();
         });
+    }
+
+    /**
+     * An archived account is left out of the totals, so it must not hide money or debt.
+     */
+    public function ensureEmpty(Account $account): void
+    {
+        if (Money::toPaise($account->balance) !== 0) {
+            throw new LedgerException("{$account->name} still holds ".Money::format($account->balance).'. Move the money out first, then archive it.');
+        }
     }
 
     public function restore(Account $account): Account
