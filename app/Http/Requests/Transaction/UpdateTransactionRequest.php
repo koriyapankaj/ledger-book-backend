@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Transaction;
 
+use App\Rules\Owned;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,10 +18,10 @@ class UpdateTransactionRequest extends FormRequest
         return [
             'type' => ['sometimes', Rule::in(['income', 'expense', 'transfer', 'lent', 'borrowed', 'repayment_in', 'repayment_out'])],
             'amount' => ['sometimes', 'numeric', 'min:0.01'],
-            'account_id' => ['sometimes', 'exists:accounts,id'],
-            'to_account_id' => ['nullable', 'exists:accounts,id', 'different:account_id'],
-            'category_id' => ['nullable', 'exists:categories,id'],
-            'contact_id' => ['nullable', 'exists:contacts,id'],
+            'account_id' => ['sometimes', Owned::exists('accounts')],
+            'to_account_id' => ['nullable', Owned::exists('accounts'), 'different:account_id'],
+            'category_id' => ['nullable', Owned::exists('categories')],
+            'contact_id' => ['nullable', Owned::exists('contacts')],
             'transaction_date' => ['sometimes', 'date'],
             'title' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:1000'],

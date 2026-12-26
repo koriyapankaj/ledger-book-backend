@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Budget;
 
+use App\Rules\Owned;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,7 +18,7 @@ class UpdateBudgetRequest extends FormRequest
         return [
             'category_id' => [
                 'sometimes',
-                Rule::exists('categories', 'id')->where('user_id', $this->user()?->id),
+                Owned::exists('categories'),
             ],
             'amount' => ['sometimes', 'numeric', 'min:0.01'],
             'period' => ['sometimes', Rule::in(['daily', 'weekly', 'monthly', 'yearly'])],

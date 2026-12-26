@@ -2,38 +2,60 @@
 
 namespace App\Traits;
 
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * Keeps every record private to its owner, whichever way the user logged in
+ * (Sanctum token, OAuth token or session).
+ *
+ * Without a logged-in user (seeders, console) nothing is filtered.
+ */
 trait BelongsToUser
 {
-    /**
-     * Boot the trait and add global scope for user filtering
-     */
     protected static function bootBelongsToUser(): void
     {
-        // Automatically set user_id on creating
-        static::creating(function (Model $model) {
-            if (empty($model->user_id) && auth()->check()) {
-                $model->user_id = auth()->id();
+        static::addGlobalScope('user_scope', function (Builder $builder) {
+            if (($userId = static::currentUserId()) !== null) {
+                $builder->where($builder->qualifyColumn('user_id'), $userId);
             }
         });
 
-        // Add global scope to filter by user_id
-        static::addGlobalScope('user_scope', function (Builder $builder) {
-            // For API routes with Sanctum token authentication
-            if (auth('sanctum')->check()) {
-                $builder->where($builder->getModel()->getTable() . '.user_id', auth('sanctum')->id());
-            }
+        static::creating(function (Model $model) {
+            $model->user_id ??= static::currentUserId();
         });
+
+        // Second line of defence: even a record loaded without the filter
+        // cannot be changed, deleted, restored or handed over.
+        static::updating(static::ensureOwnedByCurrentUser(...));
+        static::deleting(static::ensureOwnedByCurrentUser(...));
+        static::registerModelEvent('restoring', static::ensureOwnedByCurrentUser(...));
     }
 
-    /**
-     * Relationship to User model
-     */
+    protected static function currentUserId(): ?int
+    {
+        // The auth middleware makes the guard that logged the user in the default one.
+        return auth()->id() ?? auth('sanctum')->id();
+    }
+
+    protected static function ensureOwnedByCurrentUser(Model $model): void
+    {
+        $userId = static::currentUserId();
+
+        if ($userId === null) {
+            return;
+        }
+
+        if ((int) $model->getOriginal('user_id') !== $userId || (int) $model->user_id !== $userId) {
+            throw new AuthorizationException('This record belongs to another user.');
+        }
+    }
+
     public function user()
     {
-        return $this->belongsTo(\App\Models\User::class);
+        return $this->belongsTo(User::class);
     }
 
     /**
@@ -50,6 +72,6 @@ trait BelongsToUser
     public function scopeForUser(Builder $query, int $userId): Builder
     {
         return $query->withoutGlobalScope('user_scope')
-                    ->where($query->getModel()->getTable() . '.user_id', $userId);
+            ->where($query->qualifyColumn('user_id'), $userId);
     }
 }

@@ -11,14 +11,14 @@ use App\Http\Controllers\Api\TransactionController;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
-Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
-Route::post('/auth/google', [SocialAuthController::class, 'google']);
-Route::post('/email/verify-code', [EmailVerificationController::class, 'verify']);
-Route::post('/email/resend-code', [EmailVerificationController::class, 'resend']);
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/auth/google', [SocialAuthController::class, 'google'])->middleware('throttle:google-login');
+Route::post('/email/verify-code', [EmailVerificationController::class, 'verify'])->middleware('throttle:email-code');
+Route::post('/email/resend-code', [EmailVerificationController::class, 'resend'])->middleware('throttle:email-code');
 
 // Protected routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Auth routes
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
