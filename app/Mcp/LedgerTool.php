@@ -8,9 +8,9 @@ use App\Models\Category;
 use App\Models\McpAuditLog;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\LedgerTransaction;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -38,11 +38,11 @@ abstract class LedgerTool extends Tool
     {
         /** @var User $user */
         $user = $request->user();
-        [$this->status, $this->before, $this->after] = ['ok', null, null];
 
         try {
             // The change and its audit row are saved together or not at all.
-            return DB::transaction(function () use ($request, $user) {
+            return LedgerTransaction::run(function () use ($request, $user) {
+                [$this->status, $this->before, $this->after] = ['ok', null, null];
                 $response = $this->run($request, $user);
                 $this->log($request, $user, $this->status, $response->getStructuredContent()['message'] ?? null);
 

@@ -117,6 +117,14 @@ test('the same request id saves only one entry', function () {
     expect(fn () => $this->ledger->createTransaction(['amount' => 5] + $data))->toThrow(LedgerException::class);
 });
 
+test('a change locks the ledger of the user before reading anything', function () {
+    // Two calls at once would otherwise deadlock or be rejected by MariaDB.
+    DB::enableQueryLog();
+    $this->ledger->createTransaction(entry('expense', ['request_id' => (string) Str::uuid()]));
+
+    expect(DB::getQueryLog()[0]['query'])->toContain('users');
+});
+
 test('spending more than the account holds can be refused', function () {
     expect(fn () => $this->ledger->createTransaction(entry('expense', ['amount' => 1000.01]), allowNegative: false))
         ->toThrow(LedgerException::class, 'Bank has only ₹1,000.00');

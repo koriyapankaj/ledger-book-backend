@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Exceptions\LedgerException;
 use App\Models\Account;
+use App\Support\LedgerTransaction;
 use App\Support\Money;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Keeps one rule true for every account:
@@ -33,7 +33,7 @@ class AccountService
      */
     public function update(Account $account, array $data): Account
     {
-        return DB::transaction(function () use ($account, $data) {
+        return LedgerTransaction::run(function () use ($account, $data) {
             $current = Account::lockForUpdate()->findOrFail($account->id);
             $difference = 0;
 
@@ -59,7 +59,7 @@ class AccountService
      */
     public function archive(Account $account): Account
     {
-        return DB::transaction(function () use ($account) {
+        return LedgerTransaction::run(function () use ($account) {
             $current = Account::lockForUpdate()->findOrFail($account->id);
 
             $this->ensureEmpty($current);

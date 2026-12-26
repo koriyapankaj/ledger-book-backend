@@ -94,6 +94,8 @@ class AccountSeeder extends Seeder
                 'type' => $account['type'],
                 'subtype' => $account['subtype'],
                 'balance' => $account['balance'],
+                'opening_balance' => $account['balance'],
+                'opening_date' => today(),
                 'credit_limit' => $account['credit_limit'] ?? null,
                 'color' => $account['color'],
                 'icon' => $account['icon'],

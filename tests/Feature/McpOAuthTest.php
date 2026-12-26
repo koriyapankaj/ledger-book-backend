@@ -139,6 +139,22 @@ test('app tokens do not open the MCP server and MCP tokens do not open the app A
     $this->getJson('/api/accounts', ['Authorization' => "Bearer {$token}"])->assertUnauthorized();
 });
 
+test('the user can cancel or switch to another account on the approval page', function () {
+    $clientId = registerClient()->json('client_id');
+    $this->actingAs($this->user, 'web');
+    $approval = url(authorizeUrl($clientId));
+    preg_match('/name="auth_token" value="([^"]+)"/', $this->get($approval)->assertOk()->getContent(), $match);
+
+    $this->post('/logout', [], ['Referer' => $approval])->assertRedirect(route('login'));
+    $this->assertGuest('web');
+    $this->post('/login', ['email' => $this->user->email, 'password' => 'password'])->assertRedirect($approval);
+
+    preg_match('/name="auth_token" value="([^"]+)"/', $this->get($approval)->getContent(), $match);
+    $back = $this->delete('/oauth/authorize', ['auth_token' => $match[1]])->assertRedirect()->headers->get('Location');
+    expect($back)->toStartWith(CLAUDE_CALLBACK)->toContain('error=access_denied');
+    expect(Token::count())->toBe(0);
+});
+
 test('only known apps can register', function (string $redirect, bool $allowed) {
     registerClient($redirect)->assertStatus($allowed ? 201 : 400);
 })->with([

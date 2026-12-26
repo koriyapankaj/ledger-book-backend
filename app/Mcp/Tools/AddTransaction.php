@@ -51,7 +51,7 @@ class AddTransaction extends LedgerTool
 
         return $this->done(
             ($entry->wasRecentlyCreated ? 'Saved' : 'This was already saved, so nothing was added again')
-                .': '.$data['type'].' of '.Money::format($entry->amount)." in {$saved['category']} from {$account->name} on {$saved['date']}."
+                .': '.$data['type'].' of '.Money::format($entry->amount)." in {$saved['category']} ".($data['type'] === 'income' ? 'into' : 'from')." {$account->name} on {$saved['date']}."
                 ." {$account->name} now has ".Money::format($account->balance).'.',
             ['entry' => $saved, 'account_balance' => (float) $account->balance],
             after: $saved,

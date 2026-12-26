@@ -6,10 +6,9 @@ use App\Exceptions\LedgerException;
 use App\Models\Account;
 use App\Models\Contact;
 use App\Models\Transaction;
+use App\Support\LedgerTransaction;
 use App\Support\Money;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -48,31 +47,24 @@ class TransactionService
      */
     public function createTransaction(array $data, bool $allowNegative = true): Transaction
     {
-        $requestId = $data['request_id'] ?? null;
+        return LedgerTransaction::run(function () use ($data, $allowNegative) {
+            if (isset($data['request_id']) && ($existing = $this->findByRequestId($data['request_id'], $data))) {
+                return $existing;
+            }
 
-        if ($requestId !== null && ($existing = $this->findByRequestId($requestId, $data))) {
-            return $existing;
-        }
+            $transaction = new Transaction($data);
+            $this->normalise($transaction);
+            $transaction->save();
 
-        try {
-            return DB::transaction(function () use ($data, $allowNegative) {
-                $transaction = new Transaction($data);
-                $this->normalise($transaction);
-                $transaction->save();
+            $this->moveBalances($this->effects($transaction), $allowNegative);
 
-                $this->moveBalances($this->effects($transaction), $allowNegative);
-
-                return $transaction->load(self::RELATIONS);
-            });
-        } catch (UniqueConstraintViolationException $e) {
-            // The same request arrived twice at the same moment.
-            return ($requestId !== null ? $this->findByRequestId($requestId, $data, justSaved: true) : null) ?? throw $e;
-        }
+            return $transaction->load(self::RELATIONS);
+        });
     }
 
     public function updateTransaction(Transaction $transaction, array $data, bool $allowNegative = true): Transaction
     {
-        return DB::transaction(function () use ($transaction, $data, $allowNegative) {
+        return LedgerTransaction::run(function () use ($transaction, $data, $allowNegative) {
             $current = Transaction::lockForUpdate()->findOrFail($transaction->id);
             $before = $this->effects($current);
 
@@ -91,7 +83,7 @@ class TransactionService
      */
     public function deleteTransaction(Transaction $transaction): bool
     {
-        return DB::transaction(function () use ($transaction) {
+        return LedgerTransaction::run(function () use ($transaction) {
             $current = Transaction::lockForUpdate()->findOrFail($transaction->id);
 
             $this->moveBalances($this->reverse($this->effects($current)));
@@ -102,7 +94,7 @@ class TransactionService
 
     public function restoreTransaction(Transaction $transaction): Transaction
     {
-        return DB::transaction(function () use ($transaction) {
+        return LedgerTransaction::run(function () use ($transaction) {
             $current = Transaction::onlyTrashed()->lockForUpdate()->findOrFail($transaction->id);
 
             foreach (array_keys(self::EFFECTS[$current->type]) as $field) {
@@ -280,8 +272,7 @@ class TransactionService
     }
 
     /**
-     * Apply changes with the rows locked, always in the same order, so two
-     * requests at once can neither lose an update nor block each other.
+     * Apply the changes, always in the same order and with the rows locked.
      */
     private function moveBalances(array $changes, bool $allowNegative = true): void
     {
@@ -305,12 +296,9 @@ class TransactionService
         }
     }
 
-    private function findByRequestId(string $requestId, array $data, bool $justSaved = false): ?Transaction
+    private function findByRequestId(string $requestId, array $data): ?Transaction
     {
-        // A locking read also sees a row that another request committed a moment ago.
-        $existing = Transaction::withTrashed()->with(self::RELATIONS)
-            ->when($justSaved, fn ($query) => $query->lockForUpdate())
-            ->firstWhere('request_id', $requestId);
+        $existing = Transaction::withTrashed()->with(self::RELATIONS)->firstWhere('request_id', $requestId);
 
         if ($existing === null) {
             return null;
