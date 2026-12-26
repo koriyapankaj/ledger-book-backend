@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\EmailVerificationController;
+use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\SocialAuthController;
 use App\Http\Controllers\Api\TransactionController;
 use Illuminate\Support\Facades\Route;
@@ -16,6 +18,8 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:lo
 Route::post('/auth/google', [SocialAuthController::class, 'google'])->middleware('throttle:google-login');
 Route::post('/email/verify-code', [EmailVerificationController::class, 'verify'])->middleware('throttle:email-code');
 Route::post('/email/resend-code', [EmailVerificationController::class, 'resend'])->middleware('throttle:email-code');
+Route::post('/forgot-password', [PasswordResetController::class, 'send'])->middleware('throttle:email-code');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:email-code');
 
 // Protected routes
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
@@ -23,6 +27,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/logout-all', [AuthController::class, 'logoutAll']);
+
+    // Profile routes
+    Route::patch('/me', [ProfileController::class, 'update']);
+    Route::put('/me/password', [ProfileController::class, 'changePassword'])->middleware('throttle:password-check');
+    Route::post('/me/email', [ProfileController::class, 'requestEmail'])->middleware('throttle:password-check');
+    Route::post('/me/email/confirm', [ProfileController::class, 'confirmEmail'])->middleware('throttle:email-code');
 
     // Account routes
     Route::apiResource('accounts', AccountController::class);

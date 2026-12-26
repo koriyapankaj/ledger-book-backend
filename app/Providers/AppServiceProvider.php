@@ -60,6 +60,9 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by($request->path().':'.$request->ip()),
         ]);
 
+        // Everything that checks the current password of a logged-in user shares one limit.
+        RateLimiter::for('password-check', fn (Request $request) => Limit::perMinute(5)->by('password-check:'.$request->user()->id));
+
         RateLimiter::for('oauth', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
 
         RateLimiter::for('mcp', fn (Request $request) => Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));

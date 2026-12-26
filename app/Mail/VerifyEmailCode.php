@@ -16,6 +16,7 @@ class VerifyEmailCode extends Mailable
     public function __construct(
         public string $code,
         public ?string $name = null,
+        public bool $isNewAddress = false,
     ) {
     }
 

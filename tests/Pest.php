@@ -2,7 +2,13 @@
 
 use App\Mcp\LedgerServer;
 use App\Models\Account;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Server\Testing\TestResponse;
+use Laravel\Passport\ClientRepository;
+use Laravel\Passport\RefreshToken;
+use Laravel\Passport\Token;
 use Tests\TestCase;
 
 /*
@@ -71,4 +77,34 @@ function tool(string $tool, array $arguments = []): TestResponse
 function balanceOf(Account $account): float
 {
     return (float) Account::withoutGlobalScopes()->find($account->id)->balance;
+}
+
+/** Give the user an app token, a browser session and a connected AI app. Returns the app token. */
+function giveLogins(User $user): string
+{
+    DB::table('sessions')->insert([
+        'id' => Str::random(40), 'user_id' => $user->id, 'payload' => '', 'last_activity' => now()->timestamp,
+    ]);
+
+    $client = app(ClientRepository::class)->createAuthorizationCodeGrantClient('AI app', ['https://claude.ai/callback'], confidential: false);
+    $token = Token::forceCreate([
+        'id' => Str::random(80), 'user_id' => $user->id, 'client_id' => $client->id,
+        'scopes' => ['mcp:use'], 'revoked' => false, 'expires_at' => now()->addHour(),
+    ]);
+    RefreshToken::forceCreate([
+        'id' => Str::random(80), 'access_token_id' => $token->id, 'revoked' => false, 'expires_at' => now()->addMonth(),
+    ]);
+
+    return $user->createToken('old')->plainTextToken;
+}
+
+/** How many logins of each kind still work. */
+function openLogins(User $user): array
+{
+    return [
+        'app tokens' => $user->tokens()->where('name', 'old')->count(),
+        'sessions' => DB::table('sessions')->where('user_id', $user->id)->count(),
+        'AI apps' => Token::where('user_id', $user->id)->where('revoked', false)->count(),
+        'AI app renewals' => RefreshToken::whereIn('access_token_id', Token::where('user_id', $user->id)->pluck('id'))->where('revoked', false)->count(),
+    ];
 }

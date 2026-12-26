@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
+use Laravel\Passport\AuthCode;
 use Laravel\Passport\RefreshToken;
 use Laravel\Passport\Token;
 use Laravel\Sanctum\HasApiTokens;
@@ -90,11 +92,25 @@ class User extends Authenticatable
     // Helper Methods
 
     /**
-     * End every login: app tokens, browser sessions and connected AI apps.
+     * Save a new password and end all logins, because the old password may have been stolen.
+     * Unused reset links stop working too.
      */
-    public function endAllLogins(): void
+    public function changePassword(#[\SensitiveParameter] string $password, ?int $keepTokenId = null): void
     {
-        $this->tokens()->delete();
+        DB::transaction(function () use ($password, $keepTokenId) {
+            $this->forceFill(['password' => $password, 'remember_token' => null])->save();
+            $this->endAllLogins($keepTokenId);
+            Password::deleteToken($this);
+        });
+    }
+
+    /**
+     * End every login: app tokens, browser sessions and connected AI apps.
+     * The app token with the given id is kept.
+     */
+    public function endAllLogins(?int $keepTokenId = null): void
+    {
+        $this->tokens()->when($keepTokenId, fn ($tokens) => $tokens->whereKeyNot($keepTokenId))->delete();
 
         DB::connection(config('session.connection'))
             ->table(config('session.table'))
@@ -104,6 +120,7 @@ class User extends Authenticatable
         $aiTokens = Token::where('user_id', $this->id);
         RefreshToken::whereIn('access_token_id', $aiTokens->pluck('id'))->update(['revoked' => true]);
         $aiTokens->update(['revoked' => true]);
+        AuthCode::where('user_id', $this->id)->update(['revoked' => true]);
     }
 
     public function activeAccounts(): HasMany

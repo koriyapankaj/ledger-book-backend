@@ -17,9 +17,10 @@ class EmailVerificationService
     public const MAX_ATTEMPTS = 5;
 
     /**
-     * Generate a fresh code, store it (hashed) and email it. Used on registration.
+     * Generate a fresh code, store it (hashed) and email it. Used on
+     * registration and when a user changes to a new address.
      */
-    public function issueCode(string $email, ?string $name = null): void
+    public function issueCode(string $email, ?string $name = null, bool $isNewAddress = false): void
     {
         $code = (string) random_int(100000, 999999);
 
@@ -33,7 +34,7 @@ class EmailVerificationService
             ]
         );
 
-        Mail::to($email)->send(new VerifyEmailCode($code, $name));
+        Mail::to($email)->send(new VerifyEmailCode($code, $name, $isNewAddress));
     }
 
     /**
@@ -41,7 +42,7 @@ class EmailVerificationService
      *
      * @throws ValidationException
      */
-    public function resend(string $email, ?string $name = null): void
+    public function resend(string $email, ?string $name = null, bool $isNewAddress = false): void
     {
         $record = EmailVerification::where('email', $email)->first();
 
@@ -57,7 +58,7 @@ class EmailVerificationService
             }
         }
 
-        $this->issueCode($email, $name);
+        $this->issueCode($email, $name, $isNewAddress);
     }
 
     /**

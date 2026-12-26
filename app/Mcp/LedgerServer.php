@@ -43,7 +43,7 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Name('Ledger Book')]
 #[Version('1.1.0')]
 #[Instructions(<<<'TEXT'
-Ledger Book is the user's personal money ledger. Amounts are in rupees and dates are in India time. The user mostly speaks to you, so keep answers short and say amounts plainly.
+Ledger Book is the user's personal money ledger. Amounts are in rupees and dates are in the user's own time zone, normally India. The user mostly speaks to you, so keep answers short and say amounts plainly.
 
 - Everything in the ledger can be done with these tools: entries, transfers, lending and settling, accounts, categories, contacts and budgets.
 - Use the exact names from the list tools. Speech is often misheard: if a name is close to one that exists, use that one and say so; if it could be two, ask.

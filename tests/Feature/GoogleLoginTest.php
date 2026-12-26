@@ -2,12 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
-use Laravel\Passport\ClientRepository;
-use Laravel\Passport\RefreshToken;
-use Laravel\Passport\Token;
 
 uses(RefreshDatabase::class);
 
@@ -25,36 +20,6 @@ function loginWithGoogle(string $email, string $sub = 'google-id')
     app('auth')->forgetGuards();
 
     return test()->postJson('/api/auth/google', ['id_token' => 'x']);
-}
-
-/** Give the user an app token, a browser session and a connected AI app. Returns the app token. */
-function giveLogins(User $user): string
-{
-    DB::table('sessions')->insert([
-        'id' => Str::random(40), 'user_id' => $user->id, 'payload' => '', 'last_activity' => now()->timestamp,
-    ]);
-
-    $client = app(ClientRepository::class)->createAuthorizationCodeGrantClient('AI app', ['https://claude.ai/callback'], confidential: false);
-    $token = Token::forceCreate([
-        'id' => Str::random(80), 'user_id' => $user->id, 'client_id' => $client->id,
-        'scopes' => ['mcp:use'], 'revoked' => false, 'expires_at' => now()->addHour(),
-    ]);
-    RefreshToken::forceCreate([
-        'id' => Str::random(80), 'access_token_id' => $token->id, 'revoked' => false, 'expires_at' => now()->addMonth(),
-    ]);
-
-    return $user->createToken('old')->plainTextToken;
-}
-
-/** How many logins of each kind still work. */
-function openLogins(User $user): array
-{
-    return [
-        'app tokens' => $user->tokens()->where('name', 'old')->count(),
-        'sessions' => DB::table('sessions')->where('user_id', $user->id)->count(),
-        'AI apps' => Token::where('user_id', $user->id)->where('revoked', false)->count(),
-        'AI app renewals' => RefreshToken::where('revoked', false)->count(),
-    ];
 }
 
 test('a new user is logged in at the first Google sign-up', function () {
