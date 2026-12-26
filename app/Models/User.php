@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Laravel\Passport\RefreshToken;
+use Laravel\Passport\Token;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -85,6 +88,24 @@ class User extends Authenticatable
     }
 
     // Helper Methods
+
+    /**
+     * End every login: app tokens, browser sessions and connected AI apps.
+     */
+    public function endAllLogins(): void
+    {
+        $this->tokens()->delete();
+
+        DB::connection(config('session.connection'))
+            ->table(config('session.table'))
+            ->where('user_id', $this->id)
+            ->delete();
+
+        $aiTokens = Token::where('user_id', $this->id);
+        RefreshToken::whereIn('access_token_id', $aiTokens->pluck('id'))->update(['revoked' => true]);
+        $aiTokens->update(['revoked' => true]);
+    }
+
     public function activeAccounts(): HasMany
     {
         return $this->accounts()->where('is_active', true);

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\GoogleAuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SocialAuthController extends Controller
 {
@@ -50,6 +51,10 @@ class SocialAuthController extends Controller
      * Resolve the user for a verified Google profile: match by google_id, otherwise
      * link to an existing account with the same email, otherwise create a new user.
      *
+     * Anyone can sign up with someone else's email. If that account was never verified,
+     * its password and logins may belong to a stranger, so they end here: Google has
+     * just proven who owns the email.
+     *
      * @param  array{sub:string,email:string,name:?string,picture:?string}  $profile
      */
     private function findOrCreateUser(array $profile): User
@@ -64,10 +69,17 @@ class SocialAuthController extends Controller
 
         if ($user) {
             // Link Google to the existing email/password account.
-            $user->google_id = $profile['sub'];
-            $user->avatar = $user->avatar ?: $profile['picture'];
-            $user->email_verified_at = $user->email_verified_at ?? now();
-            $user->save();
+            DB::transaction(function () use ($user, $profile) {
+                if ($user->email_verified_at === null) {
+                    $user->forceFill(['password' => null, 'remember_token' => null]);
+                    $user->endAllLogins();
+                }
+
+                $user->google_id = $profile['sub'];
+                $user->avatar = $user->avatar ?: $profile['picture'];
+                $user->email_verified_at = $user->email_verified_at ?? now();
+                $user->save();
+            });
 
             return $user;
         }
@@ -80,6 +92,8 @@ class SocialAuthController extends Controller
             'provider' => 'google',
             'currency' => 'INR',
             'timezone' => 'Asia/Kolkata',
+            // The column default is not on the new model, and google() checks this next.
+            'is_active' => true,
         ]);
 
         $user->forceFill(['email_verified_at' => now()])->save();
