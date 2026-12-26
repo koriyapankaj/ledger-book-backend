@@ -5,8 +5,10 @@ namespace App\Providers;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -15,7 +17,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Only the browser login flow is needed.
+        Passport::$deviceCodeGrantEnabled = false;
     }
 
     /**
@@ -23,7 +26,19 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Behind a proxy PHP may see plain http; OAuth addresses must be the public https ones.
+        URL::forceHttps(Str::startsWith((string) config('app.url'), 'https://'));
+
         $this->configureRateLimits();
+        $this->configureOAuth();
+    }
+
+    private function configureOAuth(): void
+    {
+        Passport::authorizationView(fn (array $parameters) => view('connect.authorize', $parameters));
+        Passport::tokensExpireIn(now()->addHour());
+        Passport::refreshTokensExpireIn(now()->addDays(30));
+        Passport::defaultScopes('mcp:use');
     }
 
     private function configureRateLimits(): void
@@ -44,6 +59,10 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by($request->path().':'.$perEmail($request)),
             Limit::perMinute(20)->by($request->path().':'.$request->ip()),
         ]);
+
+        RateLimiter::for('oauth', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
+
+        RateLimiter::for('mcp', fn (Request $request) => Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
 
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
     }

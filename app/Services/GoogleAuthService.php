@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
@@ -77,6 +78,17 @@ class GoogleAuthService
             'name' => $payload['name'] ?? null,
             'picture' => $payload['picture'] ?? null,
         ];
+    }
+
+    /**
+     * The existing user for a verified Google profile, if there is one.
+     *
+     * @param  array{sub:string,email:string,name:?string,picture:?string}  $profile
+     */
+    public function findUser(array $profile): ?User
+    {
+        return User::where('google_id', $profile['sub'])->first()
+            ?? User::where('email', $profile['email'])->first();
     }
 
     /**
