@@ -4,7 +4,9 @@ namespace App\Mcp;
 
 use App\Exceptions\LedgerException;
 use App\Models\Account;
+use App\Models\Budget;
 use App\Models\Category;
+use App\Models\Contact;
 use App\Models\McpAuditLog;
 use App\Models\Transaction;
 use App\Models\User;
@@ -123,6 +125,36 @@ abstract class LedgerTool extends Tool
             ?? throw new LedgerException("There is no category with id {$id} in your ledger. Use list_categories to get the right id.");
     }
 
+    protected function contactById(User $user, int $id): Contact
+    {
+        return $user->contacts()->find($id)
+            ?? throw new LedgerException("There is no contact with id {$id} in your ledger. Use list_contacts to get the right id.");
+    }
+
+    protected function budgetById(User $user, int $id, bool $inTrash = false): Budget
+    {
+        $budget = $user->budgets()->withTrashed()->find($id)
+            ?? throw new LedgerException("There is no budget with id {$id} in your ledger. Use list_budgets to get the right id.");
+
+        if ($budget->trashed() !== $inTrash) {
+            throw new LedgerException($inTrash
+                ? "Budget {$id} is not in the trash."
+                : "Budget {$id} is already in the trash. Use restore_budget to bring it back.");
+        }
+
+        return $budget;
+    }
+
+    /**
+     * A contact that new entries may use, by name.
+     */
+    protected function contactByName(User $user, string $name): Contact
+    {
+        $found = $user->contacts()->get()->filter(fn (Contact $contact) => $this->sameName($contact->name, $name));
+
+        return $this->pickActive($found, 'contact', $name);
+    }
+
     /**
      * An account that new entries may use, by its name.
      */
@@ -162,10 +194,16 @@ abstract class LedgerTool extends Tool
     }
 
     /**
-     * Entries of archived accounts are history: changing them would put money back there.
+     * Entries of archived accounts and contacts are history: changing them would put money back there.
      */
-    protected function ensureAccountsOpen(Transaction $entry): void
+    protected function ensureOpen(Transaction $entry): void
     {
+        $contact = $entry->contact_id ? Contact::withTrashed()->find($entry->contact_id) : null;
+
+        if ($contact && ($contact->trashed() || ! $contact->is_active)) {
+            throw new LedgerException("This entry belongs to {$contact->name}, who is archived. Restore that contact first.");
+        }
+
         foreach ([$entry->account_id, $entry->to_account_id] as $id) {
             $account = $id ? Account::withTrashed()->find($id) : null;
 
@@ -199,6 +237,26 @@ abstract class LedgerTool extends Tool
     }
 
     /**
+     * Texts that were passed, ready to save: an empty text removes the old one,
+     * and a text that was left out stays as it is.
+     *
+     * @param  array<string, string>  $fields  argument => column
+     * @return array<string, ?string>
+     */
+    protected function texts(array $data, array $fields): array
+    {
+        $texts = [];
+
+        foreach ($fields as $argument => $column) {
+            if (isset($data[$argument])) {
+                $texts[$column] = trim($data[$argument]) === '' ? null : $data[$argument];
+            }
+        }
+
+        return $texts;
+    }
+
+    /**
      * Deletes and archives share one hourly allowance, whatever the app tries.
      */
     protected function countRemoval(User $user): void
@@ -215,9 +273,9 @@ abstract class LedgerTool extends Tool
         RateLimiter::hit($key, 3600);
     }
 
-    private function pickActive(Collection $found, string $kind, string $name): Account|Category
+    private function pickActive(Collection $found, string $kind, string $name): Account|Category|Contact
     {
-        $list = $kind === 'account' ? 'list_accounts' : 'list_categories';
+        $list = ['account' => 'list_accounts', 'category' => 'list_categories', 'contact' => 'list_contacts'][$kind];
 
         if ($found->isEmpty()) {
             throw new LedgerException("There is no {$kind} named \"{$name}\". Use {$list} and pass an exact name.");
@@ -230,8 +288,8 @@ abstract class LedgerTool extends Tool
         }
 
         if ($active->count() > 1) {
-            throw new LedgerException($kind === 'account'
-                ? "You have more than one account named \"{$name}\". Rename one with update_account first."
+            throw new LedgerException($kind !== 'category'
+                ? "You have more than one {$kind} named \"{$name}\". Rename one with update_{$kind} first."
                 : "\"{$name}\" fits more than one category. Pass the full name: ".$active->map->path()->implode(' or ').'.');
         }
 

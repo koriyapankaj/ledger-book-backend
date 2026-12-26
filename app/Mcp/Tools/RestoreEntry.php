@@ -27,7 +27,7 @@ class RestoreEntry extends LedgerTool
     protected function run(Request $request, User $user): ResponseFactory
     {
         $entry = $this->entry($user, $request->validate(['id' => ['required', 'integer']])['id'], inTrash: true);
-        $this->ensureAccountsOpen($entry);
+        $this->ensureOpen($entry);
 
         $restored = Present::entry($this->transactions->restoreTransaction($entry));
 

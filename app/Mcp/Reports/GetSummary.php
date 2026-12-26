@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Mcp\Tools;
+namespace App\Mcp\Reports;
 
+use App\Mcp\FiltersEntries;
 use App\Mcp\LedgerTool;
 use App\Models\User;
 use App\Services\TransactionService;
@@ -13,25 +14,26 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Name('monthly_summary')]
-#[Description('Income, spending, what is left, transfers, and spending per category for one month.')]
+#[Name('get_summary')]
+#[Description('Income, spending, what is left, transfers, and spending per category for a period or between two dates.')]
 #[IsReadOnly]
 #[IsOpenWorld(false)]
-class MonthlySummary extends LedgerTool
+class GetSummary extends LedgerTool
 {
+    use FiltersEntries;
+
     public function __construct(private readonly TransactionService $transactions) {}
 
     protected function run(Request $request, User $user): ResponseFactory
     {
-        $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? substr($this->today($user), 0, 7);
+        $filters = $request->validate(array_intersect_key($this->filterRules(), array_flip(['period', 'from', 'to'])));
+        $range = $this->range($filters, 'month');
 
-        return $this->answer($this->transactions->monthlySummary($month));
+        return $this->answer(['from' => $range->from, 'to' => $range->to] + $this->transactions->summary($range));
     }
 
     public function schema(JsonSchema $schema): array
     {
-        return [
-            'month' => $schema->string()->description('YYYY-MM, this month if left out'),
-        ];
+        return array_intersect_key($this->filterSchema($schema, 'month'), array_flip(['period', 'from', 'to']));
     }
 }

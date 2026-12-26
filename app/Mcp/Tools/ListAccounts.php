@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list_accounts')]
-#[Description('List the accounts with their current balances and the total. Use these exact names in other tools.')]
+#[Description('List the accounts with their current balances, and the total the user owns, owes, and is worth. Use these exact names in other tools.')]
 #[IsReadOnly]
 #[IsOpenWorld(false)]
 class ListAccounts extends LedgerTool
@@ -30,13 +30,15 @@ class ListAccounts extends LedgerTool
             ->orderBy('name')
             ->get();
 
-        // What you own minus what you owe, as in the app.
-        $total = $accounts->where('is_active', true)->where('include_in_total', true)
-            ->sum(fn (Account $account) => ($account->type === 'liability' ? -1 : 1) * Money::toPaise($account->balance));
+        // The same totals as in the app.
+        $counted = $accounts->where('is_active', true)->where('include_in_total', true);
+        $sum = fn (string $type): int => $counted->where('type', $type)->sum(fn (Account $account) => Money::toPaise($account->balance));
 
         return $this->answer([
             'accounts' => $accounts->map(Present::account(...))->all(),
-            'total' => $total / 100,
+            'assets' => $sum('asset') / 100,
+            'liabilities' => $sum('liability') / 100,
+            'total' => ($sum('asset') - $sum('liability')) / 100,
         ]);
     }
 

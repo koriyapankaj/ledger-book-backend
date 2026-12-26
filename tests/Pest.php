@@ -1,5 +1,8 @@
 <?php
 
+use App\Mcp\LedgerServer;
+use App\Models\Account;
+use Laravel\Mcp\Server\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -57,4 +60,15 @@ function useTestPassportKeys(): void
     }
 
     config(['passport.private_key' => $keys['private'], 'passport.public_key' => $keys['public']]);
+}
+
+/** Call an MCP tool as test()->user. */
+function tool(string $tool, array $arguments = []): TestResponse
+{
+    return LedgerServer::actingAs(test()->user, 'api')->tool($tool, $arguments);
+}
+
+function balanceOf(Account $account): float
+{
+    return (float) Account::withoutGlobalScopes()->find($account->id)->balance;
 }

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AccountService;
 use App\Services\CategoryService;
 use App\Services\TransactionService;
+use App\Support\DateRange;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -131,7 +132,7 @@ test('spending more than the account holds can be refused', function () {
     expect(Transaction::count())->toBe(0)->and(balances()[0])->toBe(1000.0);
 });
 
-test('the monthly summary splits income, spending and transfers', function () {
+test('the summary splits income, spending and transfers', function () {
     $snacks = Category::create(['name' => 'Snacks', 'type' => 'expense', 'parent_id' => $this->food->id]);
     $this->ledger->createTransaction(entry('income', ['amount' => 500]));
     $this->ledger->createTransaction(entry('expense', ['amount' => 120.50]));
@@ -140,8 +141,7 @@ test('the monthly summary splits income, spending and transfers', function () {
     $this->ledger->createTransaction(entry('expense', ['transaction_date' => '2026-11-30']));
     $this->ledger->deleteTransaction($this->ledger->createTransaction(entry('expense', ['amount' => 999])));
 
-    expect($this->ledger->monthlySummary('2026-12'))->toBe([
-        'month' => '2026-12',
+    expect($this->ledger->summary(new DateRange('2026-12-01', '2026-12-31')))->toBe([
         'income' => 500.0,
         'expense' => 150.5,
         'net' => 349.5,

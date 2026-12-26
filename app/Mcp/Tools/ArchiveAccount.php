@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 
 #[Name('archive_account')]
-#[Description('Archive one empty account: it is hidden for new entries, its history stays, and it can be restored. Refused while it holds money. Without confirm it changes nothing and reads the account back.')]
+#[Description('Archive one empty account, also when the user says "delete": it is hidden for new entries, its history stays, and it can be restored. Refused while it holds money. Without confirm it changes nothing and reads the account back.')]
 #[IsDestructive]
 #[IsOpenWorld(false)]
 class ArchiveAccount extends LedgerTool

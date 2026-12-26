@@ -9,7 +9,6 @@ use App\Models\Transaction;
 use App\Support\DateRange;
 use App\Support\LedgerTransaction;
 use App\Support\Money;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -147,15 +146,8 @@ class TransactionService
     }
 
     /**
-     * Income, spending and transfers of one calendar month (YYYY-MM).
+     * Income, spending and transfers between two dates.
      */
-    public function monthlySummary(string $month): array
-    {
-        $start = CarbonImmutable::createFromFormat('!Y-m', $month);
-
-        return ['month' => $month] + $this->summary(new DateRange($start->toDateString(), $start->endOfMonth()->toDateString()));
-    }
-
     public function summary(DateRange $range): array
     {
         $entries = Transaction::with(['category' => fn ($query) => $query->withTrashed()->with('parent')])
@@ -272,9 +264,17 @@ class TransactionService
         }
     }
 
+    /**
+     * An entry saved earlier with this request_id, also when it is in the trash.
+     */
+    public function findRequest(string $requestId): ?Transaction
+    {
+        return Transaction::withTrashed()->with(self::RELATIONS)->firstWhere('request_id', $requestId);
+    }
+
     private function findByRequestId(string $requestId, array $data): ?Transaction
     {
-        $existing = Transaction::withTrashed()->with(self::RELATIONS)->firstWhere('request_id', $requestId);
+        $existing = $this->findRequest($requestId);
 
         if ($existing === null) {
             return null;

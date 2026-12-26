@@ -33,6 +33,8 @@ class AddTransaction extends LedgerTool
             'category' => ['required', 'string', 'max:255'],
             'date' => ['nullable', ...$this->pastDateRules($user)],
             'note' => ['nullable', 'string', 'max:200'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'reference' => ['nullable', 'string', 'max:100'],
             'request_id' => ['required', 'uuid'],
         ]);
 
@@ -42,9 +44,8 @@ class AddTransaction extends LedgerTool
             'account_id' => $this->accountByName($user, $data['account'])->id,
             'category_id' => $this->categoryByName($user, $data['category'], $data['type'])->id,
             'transaction_date' => $data['date'] ?? $this->today($user),
-            'title' => $data['note'] ?? null,
             'request_id' => $data['request_id'],
-        ], allowNegative: false);
+        ] + $this->texts($data, ['note' => 'title', 'description' => 'description', 'reference' => 'reference_number']), allowNegative: false);
 
         $account = $entry->account()->first();
         $saved = Present::entry($entry);
@@ -67,6 +68,8 @@ class AddTransaction extends LedgerTool
             'category' => $schema->string()->description('Exact category name from list_categories')->required(),
             'date' => $schema->string()->description('YYYY-MM-DD, today if left out'),
             'note' => $schema->string()->description('Short note, e.g. lunch with team'),
+            'description' => $schema->string()->description('Longer details, only if the user gives them'),
+            'reference' => $schema->string()->description('Receipt or UPI reference, only if the user gives one'),
             'request_id' => $schema->string()->format('uuid')->description('A new UUID for every entry; repeat it only when retrying the same call')->required(),
         ];
     }

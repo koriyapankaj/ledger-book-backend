@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 
 #[Name('archive_category')]
-#[Description('Archive one category: it is hidden for new entries, old entries keep it, and it can be restored. Without confirm it changes nothing and reads the category back.')]
+#[Description('Archive one category, also when the user says "delete": it is hidden for new entries, old entries keep it, and it can be restored. Without confirm it changes nothing and reads the category back.')]
 #[IsDestructive]
 #[IsOpenWorld(false)]
 class ArchiveCategory extends LedgerTool

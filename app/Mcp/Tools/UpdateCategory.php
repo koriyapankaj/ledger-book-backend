@@ -17,7 +17,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 
 #[Name('update_category')]
-#[Description('Rename one category or change its type. Old entries show the new name. Without confirm it changes nothing and reads back the category as it is and as it would become.')]
+#[Description('Change one category: its name, parent, look, order or description. Old entries follow along. Without confirm it changes nothing and reads back the category as it is and as it would become.')]
 #[IsDestructive]
 #[IsOpenWorld(false)]
 class UpdateCategory extends LedgerTool
@@ -28,15 +28,30 @@ class UpdateCategory extends LedgerTool
             'id' => ['required', 'integer'],
             'name' => ['nullable', 'string', 'min:2', 'max:60', 'not_regex:/>/'],
             'type' => ['nullable', Rule::in(['income', 'expense'])],
+            'parent' => ['nullable', 'string', 'max:255'],
+            'icon' => ['nullable', Rule::in(AddCategory::ICONS)],
+            'color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'description' => ['nullable', 'string', 'max:1000'],
             'confirm' => ['nullable', 'boolean'],
         ]);
         $category = $this->categoryById($user, $data['id']);
         $current = Present::category($category);
 
-        $category->fill(array_filter(['name' => $data['name'] ?? null, 'type' => $data['type'] ?? null]));
+        $category->fill(array_filter([
+            'name' => $data['name'] ?? null,
+            'type' => $data['type'] ?? null,
+            'icon' => $data['icon'] ?? null,
+            'color' => $data['color'] ?? null,
+            'order' => $data['order'] ?? null,
+        ], fn (mixed $value): bool => $value !== null) + $this->texts($data, ['description' => 'description']));
+
+        if (isset($data['parent'])) {
+            $this->move($user, $category, trim($data['parent']));
+        }
 
         if (! $category->isDirty()) {
-            throw new LedgerException('Nothing to change: pass a new name or type.');
+            throw new LedgerException('Nothing to change: pass at least one field with a new value.');
         }
 
         if ($category->isDirty('type') && $this->isInUse($category)) {
@@ -53,6 +68,25 @@ class UpdateCategory extends LedgerTool
         $category->save();
 
         return $this->done("The category is now {$category->path()} ({$category->type}).", ['category' => $after], $current, $after);
+    }
+
+    /**
+     * Put it inside another main category, or make it a main category itself.
+     */
+    private function move(User $user, Category $category, string $parent): void
+    {
+        $new = $parent === '' ? null : $this->categoryByName($user, $parent, $category->type);
+
+        if ($new && $category->children()->exists()) {
+            throw new LedgerException("{$category->name} has subcategories, so it cannot go inside another category.");
+        }
+
+        if ($new && ($new->parent_id || $new->is($category))) {
+            throw new LedgerException('Choose another main category as the parent.');
+        }
+
+        $category->parent_id = $new?->id;
+        $category->setRelation('parent', $new);
     }
 
     private function isInUse(Category $category): bool
@@ -79,6 +113,11 @@ class UpdateCategory extends LedgerTool
             'id' => $schema->integer()->description('Category id from list_categories')->required(),
             'name' => $schema->string()->min(2)->max(60)->description('New name, without the parent'),
             'type' => $schema->string()->enum(['income', 'expense'])->description('New type; only for an unused category'),
+            'parent' => $schema->string()->description('Main category to move it into; an empty text makes it a main category'),
+            'icon' => $schema->string()->enum(AddCategory::ICONS)->description('Icon in the app'),
+            'color' => $schema->string()->description('Hex color in the app, e.g. #EF4444'),
+            'order' => $schema->integer()->min(0)->description('Place in the list, 0 is first'),
+            'description' => $schema->string()->description('What belongs in it; an empty text removes it'),
             'confirm' => $schema->boolean()->description('true only after the user said yes to exactly this change'),
         ];
     }

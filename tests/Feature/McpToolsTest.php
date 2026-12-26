@@ -1,6 +1,7 @@
 <?php
 
 use App\Mcp\LedgerServer;
+use App\Mcp\Reports\GetSummary;
 use App\Mcp\Tools\AddAccount;
 use App\Mcp\Tools\AddCategory;
 use App\Mcp\Tools\AddTransaction;
@@ -12,7 +13,6 @@ use App\Mcp\Tools\FindEntries;
 use App\Mcp\Tools\GetEntry;
 use App\Mcp\Tools\ListAccounts;
 use App\Mcp\Tools\ListCategories;
-use App\Mcp\Tools\MonthlySummary;
 use App\Mcp\Tools\RestoreAccount;
 use App\Mcp\Tools\RestoreCategory;
 use App\Mcp\Tools\RestoreEntry;
@@ -29,7 +29,6 @@ use App\Services\AccountService;
 use App\Services\TransactionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Laravel\Mcp\Server\Testing\TestResponse;
 
 uses(RefreshDatabase::class);
 
@@ -47,11 +46,6 @@ beforeEach(function () {
     $this->salary = Category::create(['name' => 'Salary', 'type' => 'income']);
 });
 
-function tool(string $tool, array $arguments = []): TestResponse
-{
-    return LedgerServer::actingAs(test()->user, 'api')->tool($tool, $arguments);
-}
-
 function spend(array $overrides = []): Transaction
 {
     return app(TransactionService::class)->createTransaction($overrides + [
@@ -65,11 +59,6 @@ function newEntry(array $overrides = []): array
     return $overrides + ['type' => 'expense', 'amount' => 249.50, 'account' => 'HDFC', 'category' => 'Groceries', 'request_id' => (string) Str::uuid()];
 }
 
-function balanceOf(Account $account): float
-{
-    return (float) Account::withoutGlobalScopes()->find($account->id)->balance;
-}
-
 // --- The list of tools
 
 test('Claude sees every tool at once, with honest labels', function () {
@@ -77,7 +66,7 @@ test('Claude sees every tool at once, with honest labels', function () {
     LedgerServer::actingAs($this->user, 'api')->tools()->assertRegistered([ListAccounts::class, RestoreAccount::class]);
     $list = (new ReflectionClass(LedgerServer::class))->getDefaultProperties();
 
-    expect($list['tools'])->toHaveCount(18)->and($list['defaultPaginationLength'])->toBeGreaterThanOrEqual(18);
+    expect($list['tools'])->toHaveCount(33)->and($list['defaultPaginationLength'])->toBeGreaterThanOrEqual(33);
 
     foreach ($list['tools'] as $class) {
         $definition = app($class)->toArray();
@@ -86,15 +75,18 @@ test('Claude sees every tool at once, with honest labels', function () {
     }
 
     expect($tools->keys()->all())->toBe([
-        'list_accounts', 'list_categories', 'find_entries', 'get_entry', 'monthly_summary',
-        'add_transaction', 'add_transfer', 'update_entry', 'delete_entry', 'restore_entry',
+        'list_accounts', 'list_categories', 'list_contacts', 'list_budgets', 'find_entries', 'get_entry',
+        'get_summary', 'report', 'query_ledger',
+        'add_transaction', 'add_transfer', 'lend_or_borrow', 'settle_contact', 'update_entry', 'delete_entry', 'restore_entry',
+        'set_account_balance', 'add_account', 'update_account', 'archive_account', 'restore_account',
         'add_category', 'update_category', 'archive_category', 'restore_category',
-        'add_account', 'update_account', 'archive_account', 'restore_account',
+        'add_contact', 'update_contact', 'archive_contact', 'restore_contact',
+        'add_budget', 'update_budget', 'delete_budget', 'restore_budget',
     ]);
     foreach ($tools as $name => $labels) {
-        expect($labels['readOnlyHint'] ?? false)->toBe(Str::startsWith($name, ['list_', 'find_', 'get_', 'monthly_']), $name);
+        expect($labels['readOnlyHint'] ?? false)->toBe(Str::startsWith($name, ['list_', 'find_', 'get_', 'report', 'query_']), $name);
         expect($labels['openWorldHint'])->toBeFalse($name);
-        expect($labels['destructiveHint'] ?? false)->toBe(Str::startsWith($name, ['update_', 'delete_', 'archive_']), $name);
+        expect($labels['destructiveHint'] ?? false)->toBe(Str::startsWith($name, ['update_', 'delete_', 'archive_', 'set_']), $name);
     }
 });
 
@@ -133,14 +125,14 @@ test('find_entries filters, limits and looks in the trash', function () {
     tool(FindEntries::class, ['limit' => 51])->assertHasErrors();
 });
 
-test('get_entry and monthly_summary', function () {
+test('get_entry and get_summary', function () {
     tool(GetEntry::class, ['id' => spend()->id])->assertOk()->assertStructuredContent(fn ($json) => $json
         ->where('entry.amount', 100)->where('entry.date', '2026-12-20')->where('entry.account', 'HDFC')
         ->where('entry.category', 'Food > Groceries')->where('entry.note', 'Vegetables')->where('entry.in_trash', false)->etc());
 
-    tool(MonthlySummary::class)->assertOk()->assertStructuredContentPaths(['month' => '2026-12', 'expense' => 100, 'net' => -100]);
-    tool(MonthlySummary::class, ['month' => '2026-11'])->assertStructuredContentPath('expense', 0);
-    tool(MonthlySummary::class, ['month' => 'November'])->assertHasErrors();
+    tool(GetSummary::class)->assertOk()->assertStructuredContentPaths(['from' => '2026-12-01', 'to' => '2026-12-31', 'expense' => 100, 'net' => -100]);
+    tool(GetSummary::class, ['from' => '2026-11-01', 'to' => '2026-11-30'])->assertStructuredContentPath('expense', 0);
+    tool(GetSummary::class, ['from' => 'November'])->assertHasErrors();
 });
 
 // --- Adding
@@ -241,7 +233,7 @@ test('update_entry can move an entry to another account and refuses empty or wro
 
     tool(UpdateEntry::class, ['id' => $id])->assertHasErrors(['Nothing to change']);
     tool(UpdateEntry::class, ['id' => $id, 'amount' => 100, 'confirm' => true])->assertHasErrors(['Nothing to change']);
-    tool(UpdateEntry::class, ['id' => $id, 'to_account' => 'HDFC', 'confirm' => true])->assertHasErrors(['transfer']);
+    tool(UpdateEntry::class, ['id' => $id, 'to_account' => 'HDFC', 'confirm' => true])->assertHasErrors(['no to_account']);
     tool(UpdateEntry::class, ['id' => $id, 'amount' => 201, 'confirm' => true])->assertHasErrors(['Cash has only']);
     expect(balanceOf($this->cash))->toBe(100.0);
 });

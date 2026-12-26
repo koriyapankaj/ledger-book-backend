@@ -29,7 +29,7 @@ class DeleteEntry extends LedgerTool
             'confirm' => ['nullable', 'boolean'],
         ]);
         $entry = $this->entry($user, $data['id']);
-        $this->ensureAccountsOpen($entry);
+        $this->ensureOpen($entry);
         $current = Present::entry($entry);
 
         if (! $this->confirmed($request)) {

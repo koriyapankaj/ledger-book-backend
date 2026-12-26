@@ -32,6 +32,8 @@ class AddTransfer extends LedgerTool
             'amount' => ['required', ...$this->amountRules()],
             'date' => ['nullable', ...$this->pastDateRules($user)],
             'note' => ['nullable', 'string', 'max:200'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'reference' => ['nullable', 'string', 'max:100'],
             'request_id' => ['required', 'uuid'],
         ]);
         $from = $this->accountByName($user, $data['from_account']);
@@ -47,9 +49,8 @@ class AddTransfer extends LedgerTool
             'account_id' => $from->id,
             'to_account_id' => $to->id,
             'transaction_date' => $data['date'] ?? $this->today($user),
-            'title' => $data['note'] ?? null,
             'request_id' => $data['request_id'],
-        ], allowNegative: false);
+        ] + $this->texts($data, ['note' => 'title', 'description' => 'description', 'reference' => 'reference_number']), allowNegative: false);
 
         $from->refresh();
         $to->refresh();
@@ -72,6 +73,8 @@ class AddTransfer extends LedgerTool
             'amount' => $schema->number()->min(0.01)->max(config('mcp.max_amount'))->description('Rupees, e.g. 5000')->required(),
             'date' => $schema->string()->description('YYYY-MM-DD, today if left out'),
             'note' => $schema->string()->description('Short note, e.g. December SIP'),
+            'description' => $schema->string()->description('Longer details, only if the user gives them'),
+            'reference' => $schema->string()->description('Receipt or UPI reference, only if the user gives one'),
             'request_id' => $schema->string()->format('uuid')->description('A new UUID for every transfer; repeat it only when retrying the same call')->required(),
         ];
     }

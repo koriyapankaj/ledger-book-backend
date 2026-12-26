@@ -4,8 +4,11 @@ namespace App\Services;
 
 use App\Exceptions\LedgerException;
 use App\Models\Account;
+use App\Models\Category;
+use App\Models\Transaction;
 use App\Support\LedgerTransaction;
 use App\Support\Money;
+use App\Support\UserDate;
 
 /**
  * Keeps one rule true for every account:
@@ -13,6 +16,10 @@ use App\Support\Money;
  */
 class AccountService
 {
+    public const ADJUSTMENT = 'Balance adjustment';
+
+    public function __construct(private readonly TransactionService $transactions) {}
+
     /**
      * A new account's balance is its opening balance.
      */
@@ -51,6 +58,35 @@ class AccountService
             $current->save();
 
             return $account->refresh();
+        });
+    }
+
+    /**
+     * Make the balance exactly this amount by adding an income or expense for
+     * the difference, so the history shows when and by how much it was corrected.
+     * Returns null when the balance is right already.
+     */
+    public function setBalance(Account $account, string|float|int $balance, ?string $note = null): ?Transaction
+    {
+        return LedgerTransaction::run(function () use ($account, $balance, $note) {
+            $difference = Money::toPaise($balance) - Money::toPaise($account->refresh()->balance);
+
+            if ($difference === 0) {
+                return null;
+            }
+
+            $type = $difference > 0 ? 'income' : 'expense';
+            $category = Category::where(['name' => self::ADJUSTMENT, 'type' => $type, 'parent_id' => null])->first()
+                ?? Category::create(['name' => self::ADJUSTMENT, 'type' => $type, 'icon' => 'tag', 'order' => 99]);
+
+            return $this->transactions->createTransaction([
+                'type' => $type,
+                'amount' => Money::fromPaise(abs($difference)),
+                'account_id' => $account->id,
+                'category_id' => $category->id,
+                'transaction_date' => UserDate::today()->toDateString(),
+                'title' => $note ?: self::ADJUSTMENT,
+            ]);
         });
     }
 

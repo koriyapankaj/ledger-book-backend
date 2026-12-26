@@ -50,6 +50,21 @@ class BudgetService
     }
 
     /**
+     * Where a new budget starts, so that it lines up with the calendar.
+     */
+    public function firstDayOf(string $period): CarbonImmutable
+    {
+        $today = UserDate::today();
+
+        return match ($period) {
+            'daily' => $today,
+            'weekly' => $today->startOfWeek(),
+            'yearly' => $today->startOfYear(),
+            default => $today->startOfMonth(),
+        };
+    }
+
+    /**
      * The first and last day of the period that today is in (the first period
      * for a budget that has not started yet).
      *
