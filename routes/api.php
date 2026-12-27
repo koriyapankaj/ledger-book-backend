@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BillAccountController;
+use App\Http\Controllers\Api\BillEntryController;
 use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ContactController;
@@ -52,4 +54,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     // Budget Routes
     Route::apiResource('budgets', BudgetController::class);
+
+    // Monthly bill routes
+    Route::apiResource('bill-accounts', BillAccountController::class);
+    Route::post('/bill-accounts/{bill_account}/rates', [BillAccountController::class, 'setRate']);
+    Route::get('/bill-accounts/{bill_account}/settlement', [BillAccountController::class, 'settlement']);
+    Route::post('/bill-accounts/{bill_account}/settle', [BillAccountController::class, 'settle']);
+    Route::apiResource('bill-accounts.entries', BillEntryController::class)->only(['index', 'store']);
+    Route::apiResource('bill-entries', BillEntryController::class)->only(['update', 'destroy']);
 });

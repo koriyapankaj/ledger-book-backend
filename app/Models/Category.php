@@ -57,6 +57,11 @@ class Category extends Model
         return $this->hasMany(Budget::class);
     }
 
+    public function billAccounts(): HasMany
+    {
+        return $this->hasMany(BillAccount::class);
+    }
+
     // Scopes
     public function scopeActive(Builder $query): Builder
     {

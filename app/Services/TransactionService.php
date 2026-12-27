@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  */
 class TransactionService
 {
-    private const RELATIONS = ['account', 'toAccount', 'category', 'contact'];
+    private const RELATIONS = ['account', 'toAccount', 'category', 'contact', 'billAccount'];
 
     /** How each type moves the balances: +1 adds the amount, -1 takes it away. */
     private const EFFECTS = [
@@ -69,6 +69,7 @@ class TransactionService
             $current = Transaction::lockForUpdate()->findOrFail($transaction->id);
             $before = $this->effects($current);
 
+            $this->ensureBillStillFits($current, $data);
             $current->fill($data);
             $this->normalise($current);
             $current->save();
@@ -87,6 +88,10 @@ class TransactionService
         return LedgerTransaction::run(function () use ($transaction) {
             $current = Transaction::lockForUpdate()->findOrFail($transaction->id);
 
+            if ($current->paysBill()) {
+                $this->reopenBill($current);
+            }
+
             $this->moveBalances($this->reverse($this->effects($current)));
 
             return (bool) $current->delete();
@@ -97,6 +102,10 @@ class TransactionService
     {
         return LedgerTransaction::run(function () use ($transaction) {
             $current = Transaction::onlyTrashed()->lockForUpdate()->findOrFail($transaction->id);
+
+            if ($current->paysBill()) {
+                throw new LedgerException("This paid {$current->billAccount?->name}, and its days are due again. Settle the bill again instead of restoring this.");
+            }
 
             foreach (array_keys(self::EFFECTS[$current->type]) as $field) {
                 $model = $field === 'contact_id' ? Contact::class : Account::class;
@@ -111,6 +120,35 @@ class TransactionService
 
             return $current->load(self::RELATIONS);
         });
+    }
+
+    /**
+     * The payment of a bill is the total of its days, so its amount and type stay.
+     */
+    public function ensureBillStillFits(Transaction $transaction, array $data): void
+    {
+        if (! $transaction->paysBill()) {
+            return;
+        }
+
+        $same = ($data['type'] ?? $transaction->type) === $transaction->type
+            && Money::toPaise($data['amount'] ?? $transaction->amount) === Money::toPaise($transaction->amount);
+
+        if (! $same) {
+            throw new LedgerException("This pays {$transaction->billAccount?->name}, and its amount is the total of the days. To change it, delete this payment, correct the days and settle again.");
+        }
+    }
+
+    /**
+     * Without its payment the days of a bill are due again.
+     */
+    private function reopenBill(Transaction $payment): void
+    {
+        if ($payment->billAccount && ! $payment->billAccount->is_active) {
+            throw new LedgerException("This paid {$payment->billAccount->name}, which is archived. Restore that bill account first.");
+        }
+
+        $payment->billEntries()->update(['transaction_id' => null]);
     }
 
     /**

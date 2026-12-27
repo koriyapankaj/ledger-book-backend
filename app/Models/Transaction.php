@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Transaction extends Model
@@ -29,6 +30,7 @@ class Transaction extends Model
         'reference_number',
         'metadata',
         'request_id',
+        'bill_account_id',
     ];
 
     protected $casts = [
@@ -61,6 +63,18 @@ class Transaction extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    /** Only for the payment of a bill. */
+    public function billAccount(): BelongsTo
+    {
+        return $this->belongsTo(BillAccount::class);
+    }
+
+    /** The days this payment settled. */
+    public function billEntries(): HasMany
+    {
+        return $this->hasMany(BillEntry::class)->orderBy('entry_date');
     }
 
     // Scopes
@@ -111,6 +125,11 @@ class Transaction extends Model
     public function isTransfer(): bool
     {
         return $this->type === 'transfer';
+    }
+
+    public function paysBill(): bool
+    {
+        return $this->bill_account_id !== null;
     }
 
     public function isDebtRelated(): bool

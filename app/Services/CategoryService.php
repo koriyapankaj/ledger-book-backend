@@ -18,6 +18,8 @@ class CategoryService
             throw new LedgerException("{$category->name} still has active subcategories: {$active->implode(', ')}. Archive those first.");
         }
 
+        $this->ensureNoBills($category);
+
         $category->update(['is_active' => false]);
 
         return $category;
@@ -46,6 +48,20 @@ class CategoryService
             throw new LedgerException('Cannot delete category with subcategories. Please delete subcategories first.');
         }
 
+        $this->ensureNoBills($category);
+
         $category->delete();
+    }
+
+    /**
+     * Paying a bill needs its category.
+     */
+    public function ensureNoBills(Category $category): void
+    {
+        $bills = $category->billAccounts()->active()->pluck('name');
+
+        if ($bills->isNotEmpty()) {
+            throw new LedgerException("{$category->name} is used by the bill account {$bills->implode(', ')}. Choose another category there first.");
+        }
     }
 }

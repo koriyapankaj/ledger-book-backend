@@ -26,7 +26,7 @@ class TransactionController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Transaction::with(['account', 'toAccount', 'category', 'contact'])->whereHas('account');
+        $query = Transaction::with(['account', 'toAccount', 'category', 'contact', 'billAccount'])->whereHas('account');
 
         // Filter by type
         if ($request->has('type')) {
@@ -93,7 +93,11 @@ class TransactionController extends Controller
      */
     public function show(Transaction $transaction): JsonResponse
     {
-        $transaction->load(['account', 'toAccount', 'category', 'contact']);
+        $transaction->load(['account', 'toAccount', 'category', 'contact', 'billAccount']);
+
+        if ($transaction->paysBill()) {
+            $transaction->load('billEntries');
+        }
 
         return response()->json([
             'transaction' => new TransactionResource($transaction),

@@ -22,6 +22,13 @@ class TransactionResource extends JsonResource
             'description' => $this->description,
             'reference_number' => $this->reference_number,
             'metadata' => $this->metadata,
+            // Only on the payment of a bill
+            'bill' => $this->when($this->paysBill() && $this->relationLoaded('billAccount'), fn () => [
+                'id' => $this->bill_account_id,
+                'name' => $this->billAccount?->name,
+                'unit' => $this->billAccount?->unit,
+                'entries' => BillEntryResource::collection($this->whenLoaded('billEntries')),
+            ]),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

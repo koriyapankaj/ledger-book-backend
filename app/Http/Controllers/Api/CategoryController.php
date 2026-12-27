@@ -74,7 +74,14 @@ class CategoryController extends Controller
      */
     public function update(UpdateCategoryRequest $request, Category $category): JsonResponse
     {
-        $category->update($request->validated());
+        $data = $request->validated();
+        $archives = isset($data['is_active']) && ! $data['is_active'];
+
+        if ($archives || ($data['type'] ?? $category->type) !== $category->type) {
+            $this->categories->ensureNoBills($category);
+        }
+
+        $category->update($data);
 
         return response()->json([
             'message' => 'Category updated successfully',

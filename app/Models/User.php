@@ -89,6 +89,16 @@ class User extends Authenticatable
         return $this->hasMany(Budget::class);
     }
 
+    public function billAccounts(): HasMany
+    {
+        return $this->hasMany(BillAccount::class);
+    }
+
+    public function billEntries(): HasMany
+    {
+        return $this->hasMany(BillEntry::class);
+    }
+
     // Helper Methods
 
     /**

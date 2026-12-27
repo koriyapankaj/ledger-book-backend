@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Account;
+use App\Models\BillAccount;
+use App\Models\BillEntry;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Models\Contact;
@@ -22,6 +24,8 @@ function ledgerFor(User $user, string $prefix): array
     $account = Account::create($owner + ['name' => "$prefix bank", 'type' => 'asset', 'subtype' => 'bank_account', 'balance' => 1000]);
     $category = Category::create($owner + ['name' => "$prefix food", 'type' => 'expense']);
     $contact = Contact::create($owner + ['name' => "$prefix friend"]);
+    $bill = BillAccount::create($owner + ['name' => "$prefix milk", 'category_id' => $category->id, 'unit' => 'litre']);
+    $bill->rates()->create($owner + ['rate' => 70]);
 
     return [
         'accounts' => $account,
@@ -33,6 +37,10 @@ function ledgerFor(User $user, string $prefix): array
         ]),
         'budgets' => Budget::create($owner + [
             'category_id' => $category->id, 'amount' => 500, 'period' => 'monthly', 'start_date' => '2026-12-01',
+        ]),
+        'bill-accounts' => $bill,
+        'bill-entries' => BillEntry::create($owner + [
+            'bill_account_id' => $bill->id, 'entry_date' => '2026-12-25', 'quantity' => 1, 'rate' => 70, 'amount' => 70,
         ]),
     ];
 }
@@ -61,6 +69,36 @@ test("another user's records cannot be read, changed or deleted", function (stri
     'transaction' => ['transactions', ['amount' => 1]],
     'budget' => ['budgets', ['amount' => 1]],
 ]);
+
+test("another user's bills cannot be reached", function () {
+    $bill = $this->theirs['bill-accounts'];
+    $day = $this->theirs['bill-entries'];
+    $before = $day->fresh()->getAttributes();
+
+    $this->getJson("/api/bill-accounts/{$bill->id}")->assertNotFound();
+    $this->putJson("/api/bill-accounts/{$bill->id}", ['name' => 'hacked'])->assertNotFound();
+    $this->deleteJson("/api/bill-accounts/{$bill->id}")->assertNotFound();
+    $this->postJson("/api/bill-accounts/{$bill->id}/rates", ['rate' => 1])->assertNotFound();
+    $this->getJson("/api/bill-accounts/{$bill->id}/entries")->assertNotFound();
+    $this->postJson("/api/bill-accounts/{$bill->id}/entries", ['entry_date' => '2026-12-26', 'quantity' => 1])->assertNotFound();
+    $this->getJson("/api/bill-accounts/{$bill->id}/settlement")->assertNotFound();
+    $this->postJson("/api/bill-accounts/{$bill->id}/settle", ['account_id' => $this->mine['accounts']->id, 'up_to' => '2026-12-26', 'payment_date' => '2026-12-26', 'expected_amount' => 70])->assertNotFound();
+    $this->putJson("/api/bill-entries/{$day->id}", ['quantity' => 9])->assertNotFound();
+    $this->deleteJson("/api/bill-entries/{$day->id}")->assertNotFound();
+
+    expect(BillEntry::withoutGlobalScopes()->find($day->id)->getAttributes())->toBe($before)
+        ->and($this->getJson('/api/bill-accounts')->json('bill_accounts'))->toHaveCount(1);
+});
+
+test("a bill cannot use another user's category or account", function () {
+    $url = "/api/bill-accounts/{$this->mine['bill-accounts']->id}";
+    $new = ['name' => 'Papers', 'unit' => 'copy', 'rate' => 6, 'category_id' => $this->theirs['categories']->id];
+
+    $this->postJson('/api/bill-accounts', $new)->assertUnprocessable()->assertJsonValidationErrors('category_id');
+    $this->putJson($url, ['category_id' => $new['category_id']])->assertUnprocessable()->assertJsonValidationErrors('category_id');
+    $this->postJson("{$url}/settle", ['account_id' => $this->theirs['accounts']->id, 'up_to' => '2026-12-26', 'payment_date' => '2026-12-26', 'expected_amount' => 70])
+        ->assertUnprocessable()->assertJsonValidationErrors('account_id');
+});
 
 test("a new transaction cannot point at another user's records", function (string $field, string $resource, string $type) {
     $payload = [
