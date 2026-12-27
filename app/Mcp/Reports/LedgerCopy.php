@@ -4,10 +4,13 @@ namespace App\Mcp\Reports;
 
 use App\Exceptions\LedgerException;
 use App\Models\Account;
+use App\Models\BillAccount;
+use App\Models\BillEntry;
 use App\Models\Category;
 use App\Models\Contact;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\BillService;
 use App\Services\BudgetService;
 use App\Support\UserDate;
 use SQLite3;
@@ -31,6 +34,8 @@ class LedgerCopy
         'categories' => 'id INTEGER, name TEXT, main_category TEXT, type TEXT, description TEXT, archived INTEGER',
         'contacts' => 'id INTEGER, name TEXT, balance REAL, phone TEXT, email TEXT, notes TEXT, archived INTEGER',
         'budgets' => 'id INTEGER, category TEXT, amount REAL, period TEXT, recurring INTEGER, spent REAL, remaining REAL, period_start TEXT, period_end TEXT, resets_on TEXT, status TEXT, active INTEGER',
+        'bills' => 'id INTEGER, name TEXT, category TEXT, unit TEXT, rate REAL, due REAL, notes TEXT, archived INTEGER',
+        'bill_entries' => 'bill TEXT, date TEXT, quantity REAL, unit TEXT, rate REAL, amount REAL, note TEXT, paid_on TEXT',
         'info' => 'today TEXT, timezone TEXT',
     ];
 
@@ -132,6 +137,18 @@ class LedgerCopy
                 $progress['resets_on'], $progress['status'], $budget->is_active,
             ];
         }));
+
+        $bills = app(BillService::class);
+
+        $this->insert('bills', $user->billAccounts()->with(['rates', 'unpaidEntries'])->get()->map(fn (BillAccount $bill) => [
+            $bill->id, $bill->name, $bill->category()->withTrashed()->with('parent')->first()?->path(), $bill->unit,
+            (float) $bills->rateOn($bill), $bills->due($bill)['due'], $bill->notes, ! $bill->is_active,
+        ]));
+
+        $this->insert('bill_entries', $user->billEntries()->with(['billAccount', 'transaction'])->lazy()->map(fn (BillEntry $entry) => [
+            $entry->billAccount?->name, $entry->entry_date->toDateString(), (float) $entry->quantity, $entry->billAccount?->unit,
+            (float) $entry->rate, (float) $entry->amount, $entry->note, $entry->transaction?->transaction_date->toDateString(),
+        ]));
     }
 
     private function insert(string $table, iterable $rows): void

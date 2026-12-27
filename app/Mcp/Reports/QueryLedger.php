@@ -25,7 +25,7 @@ class QueryLedger extends LedgerTool
 
             {$tables}
 
-            entries leaves out the trash. type is income, expense, transfer, lent, borrowed, repayment_in or repayment_out; amount is always positive. For a transfer the money goes from account to to_account. category is a full name such as "Food > Groceries" and main_category is "Food". Contacts with a positive balance owe the user. Dates are YYYY-MM-DD texts: use strftime() to group them and (select today from info) instead of 'now'. Join tables by name. At most 200 rows come back, so add up in SQL. Recursive queries are not possible.
+            entries leaves out the trash. type is income, expense, transfer, lent, borrowed, repayment_in or repayment_out; amount is always positive. For a transfer the money goes from account to to_account. category is a full name such as "Food > Groceries" and main_category is "Food". Contacts with a positive balance owe the user. bills are things taken daily and paid together later, such as milk; bill_entries are their days, not expenses, and paid_on is empty while a day is due. The payment of a bill is a normal expense in entries. Dates are YYYY-MM-DD texts: use strftime() to group them and (select today from info) instead of 'now'. Join tables by name. At most 200 rows come back, so add up in SQL. Recursive queries are not possible.
             TEXT;
     }
 

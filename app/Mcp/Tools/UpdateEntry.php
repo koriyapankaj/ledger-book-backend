@@ -57,6 +57,7 @@ class UpdateEntry extends LedgerTool
 
         $current = Present::entry($entry);
         $changes = $this->changes($user, $entry, $data);
+        $this->transactions->ensureBillStillFits($entry, $changes);
         $after = $this->after($entry, $changes);
 
         if ($after == $current) {

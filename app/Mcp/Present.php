@@ -3,10 +3,14 @@
 namespace App\Mcp;
 
 use App\Models\Account;
+use App\Models\BillAccount;
+use App\Models\BillEntry;
+use App\Models\BillRate;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Models\Contact;
 use App\Models\Transaction;
+use App\Services\BillService;
 use App\Services\BudgetService;
 
 /**
@@ -22,6 +26,7 @@ final class Present
             'toAccount' => $withDeleted,
             'category' => fn ($query) => $query->withTrashed()->with('parent'),
             'contact' => $withDeleted,
+            'billAccount',
         ]);
 
         return self::filled([
@@ -36,6 +41,7 @@ final class Present
             'note' => $entry->title,
             'description' => $entry->description,
             'reference' => $entry->reference_number,
+            'pays_bill' => $entry->billAccount?->name,
             'in_trash' => $entry->trashed(),
         ]);
     }
@@ -105,6 +111,40 @@ final class Present
             'status' => $progress['status'],
             'includes_subcategories' => $budget->include_subcategories,
             'active' => $budget->is_active,
+        ]);
+    }
+
+    public static function bill(BillAccount $bill): array
+    {
+        $bills = app(BillService::class);
+        $rates = $bill->rates->sortBy('effective_from')->values();
+
+        return self::filled([
+            'id' => $bill->id,
+            'name' => $bill->name,
+            'category' => $bill->category()->withTrashed()->with('parent')->first()?->path(),
+            'unit' => $bill->unit,
+            'rate' => (float) $bills->rateOn($bill),
+            'rates' => $rates->count() > 1 ? $rates->map(fn (BillRate $rate) => [
+                'rate' => (float) $rate->rate,
+                'from' => $rate->effective_from?->toDateString() ?? 'start',
+            ])->all() : null,
+            ...$bills->due($bill),
+            'notes' => $bill->notes,
+            'archived' => ! $bill->is_active,
+        ]);
+    }
+
+    public static function billEntry(BillEntry $entry): array
+    {
+        return self::filled([
+            'date' => $entry->entry_date->toDateString(),
+            'quantity' => (float) $entry->quantity,
+            'unit' => $entry->billAccount->unit,
+            'rate' => (float) $entry->rate,
+            'amount' => (float) $entry->amount,
+            'note' => $entry->note,
+            'paid_on' => $entry->transaction?->transaction_date->toDateString(),
         ]);
     }
 

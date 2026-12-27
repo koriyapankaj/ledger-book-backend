@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 
 #[Name('delete_entry')]
-#[Description('Move one entry to the trash and undo its effect on the balance. It can be restored. Without confirm it deletes nothing and reads the entry back.')]
+#[Description('Move one entry to the trash and undo its effect on the balance. It can be restored, except the payment of a bill: deleting that makes its days due again. Without confirm it deletes nothing and reads the entry back.')]
 #[IsDestructive]
 #[IsOpenWorld(false)]
 class DeleteEntry extends LedgerTool
@@ -33,13 +33,15 @@ class DeleteEntry extends LedgerTool
         $current = Present::entry($entry);
 
         if (! $this->confirmed($request)) {
-            return $this->askFirst('This entry would move to the trash.', ['entry' => $current]);
+            return $this->askFirst('This entry would move to the trash'.($entry->paysBill() ? ', and the days it paid would be due again.' : '.'), ['entry' => $current]);
         }
 
         $this->countRemoval($user);
         $this->transactions->deleteTransaction($entry);
 
-        return $this->done("Entry {$entry->id} is in the trash. restore_entry with this id brings it back.", ['entry' => $current], before: $current);
+        return $this->done($entry->paysBill()
+            ? "The payment is deleted and its days of {$current['pays_bill']} are due again. To pay them, use settle_bill."
+            : "Entry {$entry->id} is in the trash. restore_entry with this id brings it back.", ['entry' => $current], before: $current);
     }
 
     public function schema(JsonSchema $schema): array

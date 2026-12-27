@@ -27,7 +27,9 @@ class GetEntry extends LedgerTool
         $entry = $user->transactions()->withTrashed()->find($id)
             ?? throw new LedgerException("There is no entry with id {$id} in your ledger. Use find_entries to get the right id.");
 
-        return $this->answer(['entry' => Present::entry($entry)]);
+        $days = $entry->billEntries()->with(['billAccount', 'transaction'])->get()->map(Present::billEntry(...))->all();
+
+        return $this->answer(['entry' => Present::entry($entry) + ($days ? ['bill_days' => $days] : [])]);
     }
 
     public function schema(JsonSchema $schema): array

@@ -55,7 +55,7 @@ class UpdateCategory extends LedgerTool
         }
 
         if ($category->isDirty('type') && $this->isInUse($category)) {
-            throw new LedgerException('The type can only change while the category has no entries, budgets, parent or subcategories.');
+            throw new LedgerException('The type can only change while the category has no entries, budgets, bill accounts, parent or subcategories.');
         }
 
         $this->ensureFreeName($user, $category);
@@ -94,6 +94,7 @@ class UpdateCategory extends LedgerTool
         return $category->parent_id !== null
             || $category->children()->exists()
             || $category->budgets()->exists()
+            || $category->billAccounts()->exists()
             || $category->transactions()->withTrashed()->exists();
     }
 

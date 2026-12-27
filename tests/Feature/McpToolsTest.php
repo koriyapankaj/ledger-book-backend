@@ -66,7 +66,7 @@ test('Claude sees every tool at once, with honest labels', function () {
     LedgerServer::actingAs($this->user, 'api')->tools()->assertRegistered([ListAccounts::class, RestoreAccount::class]);
     $list = (new ReflectionClass(LedgerServer::class))->getDefaultProperties();
 
-    expect($list['tools'])->toHaveCount(33)->and($list['defaultPaginationLength'])->toBeGreaterThanOrEqual(33);
+    expect($list['tools'])->toHaveCount(43)->and($list['defaultPaginationLength'])->toBeGreaterThanOrEqual(43);
 
     foreach ($list['tools'] as $class) {
         $definition = app($class)->toArray();
@@ -82,6 +82,8 @@ test('Claude sees every tool at once, with honest labels', function () {
         'add_category', 'update_category', 'archive_category', 'restore_category',
         'add_contact', 'update_contact', 'archive_contact', 'restore_contact',
         'add_budget', 'update_budget', 'delete_budget', 'restore_budget',
+        'list_bills', 'get_bill', 'add_bill_entry', 'update_bill_entry', 'delete_bill_entry', 'settle_bill',
+        'add_bill_account', 'update_bill_account', 'archive_bill_account', 'restore_bill_account',
     ]);
     foreach ($tools as $name => $labels) {
         expect($labels['readOnlyHint'] ?? false)->toBe(Str::startsWith($name, ['list_', 'find_', 'get_', 'report', 'query_']), $name);

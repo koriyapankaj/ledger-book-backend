@@ -4,16 +4,21 @@ namespace App\Mcp;
 
 use App\Exceptions\LedgerException;
 use App\Models\Account;
+use App\Models\BillAccount;
+use App\Models\BillEntry;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Models\Contact;
 use App\Models\McpAuditLog;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\BillService;
 use App\Support\LedgerTransaction;
 use App\Support\UserDate;
+use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -97,6 +102,26 @@ abstract class LedgerTool extends Tool
         ] + $data);
     }
 
+    /**
+     * Do a change, look at the result and take the change back. So the user is
+     * asked about exactly what a yes would do, and hears at once if it is refused.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $change
+     * @return T
+     */
+    protected function tryOut(Closure $change): mixed
+    {
+        DB::beginTransaction();
+
+        try {
+            return $change();
+        } finally {
+            DB::rollBack();
+        }
+    }
+
     // --- Finding the user's own records
 
     protected function entry(User $user, int $id, bool $inTrash = false): Transaction
@@ -143,6 +168,33 @@ abstract class LedgerTool extends Tool
         }
 
         return $budget;
+    }
+
+    protected function billById(User $user, int $id): BillAccount
+    {
+        return $user->billAccounts()->find($id)
+            ?? throw new LedgerException("There is no bill account with id {$id} in your ledger. Use list_bills to get the right id.");
+    }
+
+    /**
+     * A bill account by its name. New days need one that is not archived.
+     */
+    protected function billByName(User $user, string $name, bool $orArchived = false): BillAccount
+    {
+        $found = $user->billAccounts()->get()->filter(fn (BillAccount $bill) => $this->sameName($bill->name, $name));
+
+        return $orArchived && $found->isNotEmpty() ? $found->first() : $this->pickActive($found, 'bill account', $name);
+    }
+
+    /**
+     * What was taken on one day. Each day has one entry, so the date is enough.
+     */
+    protected function billEntry(BillAccount $bill, string $date): BillEntry
+    {
+        $bills = app(BillService::class);
+
+        return $bills->entryOn($bill, $date)
+            ?? throw new LedgerException("There is no entry for {$bill->name} on {$bills->day($date)}. Use get_bill to see the days.");
     }
 
     /**
@@ -273,9 +325,9 @@ abstract class LedgerTool extends Tool
         RateLimiter::hit($key, 3600);
     }
 
-    private function pickActive(Collection $found, string $kind, string $name): Account|Category|Contact
+    private function pickActive(Collection $found, string $kind, string $name): Account|Category|Contact|BillAccount
     {
-        $list = ['account' => 'list_accounts', 'category' => 'list_categories', 'contact' => 'list_contacts'][$kind];
+        $list = ['account' => 'list_accounts', 'category' => 'list_categories', 'contact' => 'list_contacts', 'bill account' => 'list_bills'][$kind];
 
         if ($found->isEmpty()) {
             throw new LedgerException("There is no {$kind} named \"{$name}\". Use {$list} and pass an exact name.");
